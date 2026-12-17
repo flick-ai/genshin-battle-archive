@@ -121,7 +121,7 @@ function start(){
    if(fields.every(([,value])=>value==null))return '<span class="tile-stats empty-stats">面板待录入</span>';
    return '<span class="tile-stats">'+fields.map(([key,value])=>`<span>${key}<b>${value==null?'—':esc(value)+'%'}</b></span>`).join('')+'</span>';
   };
-  main.innerHTML=`<h1 class="page-title">角色库</h1><p class="muted">查看角色属性、天赋、武器与圣遗物。战报详情展示当时使用的配置。</p><div class="topline">${search('character','搜索角色名或元素')}</div><div class="tiles" id="tiles"></div>`;
+  main.innerHTML=`<h1 class="page-title">角色库</h1><p class="muted">查看当前账号的角色属性、天赋、武器与圣遗物。</p><div class="topline">${search('character','搜索角色名或元素')}</div><div class="tiles" id="tiles"></div>`;
   const draw=()=>$('tiles').innerHTML=characters.map((m,i)=>(m.name+(m.element||'')).includes($('character').value.trim())?`<button class="box tile" data-character="${i}">${sigil(m)}<h2>${esc(m.name)}</h2><div>${esc(m.role)}　·　${esc(m.investment||'命座未记录')}</div><small>${esc(m.weapon||'武器未记录')}　/　${esc(m.artifacts||'圣遗物未记录')}</small>${summary(m.name)}<p class="expand">查看面板与配装 →</p></button>`:'').join('')||'<p>没有匹配的角色</p>';
   $('character').oninput=draw;draw();
  }
@@ -147,7 +147,7 @@ function start(){
      facts([['折算 DPS',fmt(b.normalized)],['战报 DPS',fmt(b.dps)],['火神命中',b.hits]])+
      '<p>实际计时 '+b.elapsed+' 秒　·　总伤 '+fmt(b.damage)+'</p>'+
      (cells?'<h3>逐轮表现</h3><table><thead><tr><th>轮次</th><th>首刀伤害</th><th>大招期间融化</th></tr></thead><tbody>'+cells+'</tbody></table>':'')+
-     '<p class="copy">折算 DPS 按目标时长计算。战报 DPS 采用实际计时。融化统计仅含首刀起 7 秒内由火神本人触发的反应。</p>'+window.CharacterUI.snapshot(r.build,current.versions));
+     '<p class="copy">折算 DPS 按目标时长计算。战报 DPS 采用实际计时。融化统计仅含首刀起 7 秒内由火神本人触发的反应。</p>');
  }
  document.addEventListener('click',e=>{
    const btn=e.target.closest('button,[data-run]');if(!btn)return;
