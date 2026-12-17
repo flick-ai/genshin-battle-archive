@@ -31,7 +31,7 @@
       '</summary><div class="char-content">' + body + '</div></details>';
   }
 
-  function statsPanel(stats) {
+  function statsPanel(stats, element) {
     const primary = simpleStats.map(([key, label, unit]) => [label, stats[key], unit]);
     const base = [['基础生命值',stats.base_hp],['基础攻击力',stats.base_atk],['基础防御力',stats.base_def]];
     const special = Object.entries(stats.special || {}).map(([key,value]) =>
@@ -39,8 +39,9 @@
     const elementsTable = '<div class="char-elements"><b>类型</b><b>伤害加成</b><b>抗性</b>' +
       elements.map(k => '<span class="element-name">' + (k==='物理'||typeof sigil!=='function'?'':sigil({element:k})) + k + '</span><span>' + text(stats.damage_bonus?.[k],'%') +
         '</span><span>' + text(stats.resistance?.[k],'%') + '</span>').join('') + '</div>';
-    return fieldsTable(primary.slice(0, 6)) + disclosure('更多属性',
-      fieldsTable([...primary.slice(6), ...base, ...special]) + elementsTable);
+    const bonus = [(element || '')+'元素伤害加成',stats.damage_bonus?.[element],'%'];
+    return fieldsTable([...primary.slice(0,7),bonus,primary[8]]) + disclosure('更多属性',
+      fieldsTable([primary[7], ...primary.slice(9), ...base, ...special]) + elementsTable);
   }
 
   function artifactPanel(c) {
@@ -65,16 +66,29 @@
     return disclosure('圣遗物明细', body, c.artifact_set || '套装未记录');
   }
 
+  function weaponPanel(w) {
+    const rows = [['武器等级',w.level],['武器突破',w.ascension],['精炼',w.refinement,' 阶']];
+    if (w.rarity != null || w.base_atk != null || w.stat) {
+      const name = w.stat?.name || '';
+      const label = name.replace(/[％%]$/, '').trim();
+      const percent = /[％%]$/.test(name) ||
+        ['暴击率','暴击伤害','元素充能效率','攻击力','防御力','生命值','物理伤害加成'].includes(label);
+      rows.push(['武器星级',w.rarity,' 星'],['基础攻击力',w.base_atk],
+        [label ? '副词条 · ' + label : '副词条',w.stat?.value,percent ? '%' : '']);
+    }
+    return '<div class="char-weapon"><small>武器</small><b>' + text(w.name) + '</b></div>' +
+      fieldsTable(rows);
+  }
+
   function profile(c) {
-    const w = c.weapon || {}, t = c.talents || {};
+    const t = c.talents || {};
     const labels = [c.element && c.element + '元素', c.investment && '配置 ' + c.investment];
     const stamp = labels.filter(Boolean).join(' · ');
     return (stamp ? '<small class="char-stamp">' + escape(stamp) + '</small>' : '') +
       fieldsTable([['角色等级',c.level],['突破阶数',c.ascension],['命座',c.constellation,' 命'],
         ['普通攻击',t.normal],['元素战技',t.skill],['元素爆发',t.burst]]) +
-      '<div class="char-weapon"><small>武器</small><b>' + text(w.name) + '</b></div>' +
-      fieldsTable([['武器等级',w.level],['武器突破',w.ascension],['精炼',w.refinement,' 阶']]) +
-      artifactPanel(c) + '<h4>角色面板</h4>' + statsPanel(c.stats || {});
+      weaponPanel(c.weapon || {}) +
+      artifactPanel(c) + '<h4>角色面板</h4>' + statsPanel(c.stats || {},c.element);
   }
 
   function status(c) {

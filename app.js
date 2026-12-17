@@ -73,7 +73,11 @@ function start(){
     <h1>${esc(t.id==='melt'?'玛薇卡融化队':t.id==='wolf'?'玛薇卡冰狼队':t.name)}</h1>
     <p>${esc(t.name)}　·　${t.id==='melt'?'110 级木桩　·　满能量起手':t.id==='wolf'?'扩散破盾　·　待实机验证':'排轴预览'}</p>
     <div class="links"><button data-info>队伍详情　→</button>${source(t)}</div></div>
-    <div class="members">${t.slots.map((m,i)=>`<button class="member box" data-member="${i}">${sigil(m)}<span class="slot">0${i+1}</span><span><b>${esc(m.name)}</b><small>${esc(m.role)}</small></span></button>`).join('')}</div>
+    <div class="members">${t.slots.map((m,i)=>{
+      const energy=current.characters?.[m.name]?.stats?.energy_recharge;
+      const caption=energy==null?'':`<small class="member-energy">充能 ${esc(energy.toFixed(1))}%</small>`;
+      return `<button class="member box" data-member="${i}">${sigil(m)}<span class="slot">0${i+1}</span><span><b>${esc(m.name)}</b><small>${esc(m.role)}</small>${caption}</span></button>`
+    }).join('')}</div>
     <section id="timing" class="box"></section>
     <section class="box" id="scores"></section>
   </section></div>`;
