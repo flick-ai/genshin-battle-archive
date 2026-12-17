@@ -104,7 +104,7 @@
 
   function details(characterName, details) {
     const c = person(characterName, details);
-    return '<section class="char-panel"><div class="char-top"><h3>当前角色档案</h3>' +
+    return '<section class="char-panel"><div class="char-top"><h3>所选配装详情</h3>' +
       (c ? status(c) : '') + '</div>' +
       (c ? profile(c) : '<p class="char-empty">该角色的详细配装尚未录入。</p>') +
       '</section>';

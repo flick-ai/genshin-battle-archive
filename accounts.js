@@ -119,10 +119,20 @@
     const block = el('div', 'account-times');
     const a = current.tuning || {}, b = other.tuning || {};
     const combo = key => comboNames.get(key) || key || null;
-    if (a.combo || b.combo) block.append(comparison('手法', combo(a.combo), combo(b.combo)));
+    const active = t => t.operations?.['玛薇卡']?.values?.combo || t.tuning?.combo || (t.id==='wolf'?'double':null);
+    if (active(current) || active(other)) block.append(comparison('手法', combo(active(current)), combo(active(other))));
     for (const [key, label] of [['wait_q', '开大等待'], ['wait_z', '首重等待']]) {
       if (a[key] != null || b[key] != null) {
         block.append(comparison(label, a[key], b[key], ' ms'));
+      }
+    }
+    for (const member of current.slots){
+      const name=member.name;
+      const from=current.operations?.[name]?.values||{}, to=other.operations?.[name]?.values||{};
+      for(const key of new Set([...Object.keys(from),...Object.keys(to)])){
+        if(key==='combo'||from[key]===to[key])continue;
+        const format=v=>v==null?'原排轴':v+' ms';
+        block.append(comparison(name+' · '+window.CATALOG.fields[name][key].label,format(from[key]),format(to[key])));
       }
     }
     if (!block.childElementCount) {

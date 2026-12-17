@@ -37,6 +37,10 @@ function start(){
    for(const m of Object.values(account.characters||{}))if(!index.has(m.name)){
      index.set(m.name,{...m,role:'未编队',weapon:m.weapon?.name,artifacts:m.artifact_set});
    }
+   for(const [name,slot] of index){
+     const m=account.characters?.[name];
+     if(m)index.set(name,{...slot,investment:m.investment,weapon:m.weapon?.name,artifacts:m.artifact_set});
+   }
    characters=[...index.values()];
    team=teams.find(t=>t.id===id)||teams[0];
    phase=segment=duration=mode=0;
@@ -74,9 +78,10 @@ function start(){
     <p>${esc(t.name)}　·　${t.id==='melt'?'110 级木桩　·　满能量起手':t.id==='wolf'?'扩散破盾　·　待实机验证':'排轴预览'}</p>
     <div class="links"><button data-info>队伍详情　→</button>${source(t)}</div></div>
     <div class="members">${t.slots.map((m,i)=>{
-      const energy=current.characters?.[m.name]?.stats?.energy_recharge;
+      const equip=window.RoleUI.selected(current,m.name,t.id);
+      const energy=equip?.person?.stats?.energy_recharge;
       const caption=energy==null?'':`<small class="member-energy">充能 ${esc(energy.toFixed(1))}%</small>`;
-      return `<button class="member box" data-member="${i}">${sigil(m)}<span class="slot">0${i+1}</span><span><b>${esc(m.name)}</b><small>${esc(m.role)}</small>${caption}</span></button>`
+      return `<button class="member box" data-member="${i}">${sigil(m)}<span class="slot">0${i+1}</span><span><b>${esc(m.name)}</b><small>${esc(m.role)}</small>${caption}<small class="role-choice">${esc(equip?.label)}</small></span></button>`
     }).join('')}</div>
     <section id="timing" class="box"></section>
     <section class="box" id="scores"></section>
@@ -125,8 +130,8 @@ function start(){
    if(fields.every(([,value])=>value==null))return '<span class="tile-stats empty-stats">面板待录入</span>';
    return '<span class="tile-stats">'+fields.map(([key,value])=>`<span>${key}<b>${value==null?'—':esc(value)+'%'}</b></span>`).join('')+'</span>';
   };
-  main.innerHTML=`<h1 class="page-title">角色库</h1><p class="muted">查看当前账号的角色属性、天赋、武器与圣遗物。</p><div class="topline">${search('character','搜索角色名或元素')}</div><div class="tiles" id="tiles"></div>`;
-  const draw=()=>$('tiles').innerHTML=characters.map((m,i)=>(m.name+(m.element||'')).includes($('character').value.trim())?`<button class="box tile" data-character="${i}">${sigil(m)}<h2>${esc(m.name)}</h2><div>${esc(m.role)}　·　${esc(m.investment||'命座未记录')}</div><small>${esc(m.weapon||'武器未记录')}　/　${esc(m.artifacts||'圣遗物未记录')}</small>${summary(m.name)}<p class="expand">查看面板与配装 →</p></button>`:'').join('')||'<p>没有匹配的角色</p>';
+  main.innerHTML=`<h1 class="page-title">角色库</h1><p class="muted">卡片展示本账号最近记录的面板。打开角色可查看通用技巧、切换配装并核对各队操作。</p><div class="topline">${search('character','搜索角色名或元素')}</div><div class="tiles" id="tiles"></div>`;
+  const draw=()=>$('tiles').innerHTML=characters.map((m,i)=>(m.name+(m.element||'')).includes($('character').value.trim())?`<button class="box tile" data-character="${i}">${sigil(m)}<h2>${esc(m.name)}</h2><div>${esc(m.role)}　·　${esc(m.investment||'命座未记录')}</div><small>${esc(m.weapon||'武器未记录')}　/　${esc(m.artifacts||'圣遗物未记录')}</small>${summary(m.name)}<p class="expand">${Object.keys(current.loadouts?.[m.name]?.items||{}).length} 套配装　·　通用技巧与操作 →</p></button>`:'').join('')||'<p>没有匹配的角色</p>';
   $('character').oninput=draw;draw();
  }
  function historyView(){
@@ -138,11 +143,19 @@ function start(){
    modal.innerHTML=`<div class="title"><h2>${esc(name)}</h2><button class="close" aria-label="关闭" data-close>×</button></div>${html}`;
    modal.showModal();
  }
- function profile(m){
-  show(m.name,sigil(m)+facts([['配置',m.investment],['武器',m.weapon],['圣遗物',m.artifacts]])+`<p class="copy">${esc(m.element)}元素　·　${esc(m.role)}</p><h3>所在队伍</h3><div class="links">${teams.map((t,i)=>{
-    const pos=t.slots.findIndex(x=>x.name===m.name);
-    return pos<0?'':`<button data-team="${i}">${esc(t.name)}　·　${pos+1} 号位 →</button>`
-  }).join('')}</div>`+(window.CharacterUI?.details(m.name,current.characters?.[m.name])||''));
+ function profile(m,context,tab='gear',message=''){
+  const owner=current;
+  window.RoleUI.open({account:owner,name:m.name,teamId:context,tab,message,show,
+   details:c=>window.CharacterUI?.details(m.name,c)||'',
+   saved:(patch,teamId,active,feedback)=>{
+     Object.assign(owner,patch);
+     if(owner!==current||!modal.open||!modal.querySelector('.role-dialog'))return;
+     const oldTeam=team.id, oldPage=page, scroll=window.scrollY;
+     selectAccount(owner,oldTeam);
+     if(oldPage!==0){page=oldPage;render()}
+     window.scrollTo(0,scroll);
+     profile(m,teamId,active,feedback);
+   }});
  }
  function evidence(r){
    const b=r.score,t=teams.find(a=>a.id===r.team);
@@ -163,9 +176,9 @@ function start(){
    if('segment'in d){segment=Number(d.segment);timeline()}
    if('duration'in d){duration=Number(d.duration);records()}
    if('mode'in d){mode=Number(d.mode);historyView()}
-   if('member'in d)profile(team.slots[d.member]);
+   if('member'in d)profile(team.slots[d.member],team.id);
    if('character'in d)profile(characters[d.character]);
-   if('info'in d)show(team.name,`<p class="copy">${esc(team.description)}</p><p class="copy">排轴由当前脚本生成，时间包含按键重试，未计入实战中的额外等待。${team.id==='wolf'?'每阶段独立计时，破盾进度决定下一步。':'两名辅助的 Q 冷却确认后才进入下一段。'}</p><div class="links">${source(team)}</div>`);
+   if('info'in d)show(team.name,`<p class="copy">建队说明　${esc(team.description)}</p><h3>当前选用配装</h3>${team.slots.map(m=>`<div class="line"><b>${esc(m.name)}</b><small>${esc(m.weapon||'未记录')} · ${esc(m.artifacts||'未记录')}</small></div>`).join('')}<p class="copy">排轴由当前脚本生成，时间包含按键重试，未计入实战中的额外等待。${team.id==='wolf'?'每阶段独立计时，破盾进度决定下一步。':'两名辅助的 Q 冷却确认后才进入下一段。'}</p><div class="links">${source(team)}</div>`);
    if('keys'in d){
      const p=team.phases[phase],s=p.segments[segment];
      show(team.slots[s.slot-1].name+' · '+p.name,`<p class="copy">相对本阶段起点。重复按键为预定补按次数，技能是否成功需查录像。</p><div class="detail-list"><table><thead><tr><th>起点</th><th>按键</th><th>按住</th></tr></thead><tbody>${s.inputs.map(([t,k,ms])=>`<tr><td>${(t/1000).toFixed(3)} 秒</td><td>${esc(({L:'左键',R:'右键',forward:'前进'})[k]||k)}</td><td>${ms} ms</td></tr>`).join('')}</tbody></table></div>`);
