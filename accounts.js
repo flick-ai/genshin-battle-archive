@@ -17,10 +17,6 @@
   }
 
   function displayName(account) {
-    if (account.id === 'main' && !window.CATALOG?.public) {
-      const label = document.querySelector('meta[name="main-account-label"]')?.content;
-      if (label) return label;
-    }
     return String(account.name || '').trim();
   }
 
@@ -37,8 +33,8 @@
     if (index < 0) return;
     select.selectedIndex = index;
     const current = data.accounts[index];
-    const checked = current.runs?.filter(r => r.score).length ?? 0;
-    counts.textContent = (current.teams?.length ?? 0) + ' 支队伍 · ' + checked + ' 份已核对战报';
+    counts.textContent = current.teams.length + ' 支队伍 · ' +
+      Object.keys(current.characters).length + ' 名角色';
   }
 
   function mount(data, selectAccount) {

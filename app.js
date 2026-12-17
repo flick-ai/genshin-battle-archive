@@ -23,18 +23,16 @@ const db=window.CATALOG;
 if(db?.accounts?.length) start();
 else if(db?.public) $('main').textContent='暂时没有公开的队伍。';
 function start(){
- let current,teams,runs,scores,characters,team;
- const pages=['队伍库','角色库','训练记录'];
+ let current,teams,characters,team;
+ const pages=['队伍库','角色库'];
  const main=$('main'),modal=$('modal');
  let baseView=0, rotation=0;
  const lastPhase=new WeakMap();
- let page=0, phase=0, segment=0, duration=0, mode=0, filters=['全部','60 秒','120 秒'];
+ let page=0, phase=0, segment=0;
  const pickTeam=t=>{team=t;phase=segment=page=baseView=rotation=0;render()};
  function selectAccount(account,id){
    current=account;
    teams=account.teams;
-   runs=account.runs;
-   scores=runs.filter(r=>r.score);
    const index=new Map(teams.flatMap(t=>t.slots.map(m=>[m.name,m])));
    for(const m of Object.values(account.characters||{}))if(!index.has(m.name)){
      index.set(m.name,{...m,role:'未编队',weapon:m.weapon?.name,artifacts:m.artifact_set});
@@ -45,14 +43,12 @@ function start(){
    }
    characters=[...index.values()];
    team=teams.find(t=>t.id===id)||teams[0];
-   phase=segment=duration=mode=baseView=rotation=0;
+   phase=segment=baseView=rotation=0;
    if(id)page=0;
    modal.close();modal.replaceChildren();window.AccountUI?.sync(current);render();
    window.scrollTo(0,0);
  }
- const getScores=t=>scores.filter(r=>r.team===t.id);
- const label=t=>getScores(t).length?badge('已实测'):badge('待实测','pending');
- const date=r=>'#'+String(runs.indexOf(r)+1).padStart(2,'0');
+ const label=t=>t.phases.length?badge('已可视化'):badge('待制作','pending');
  const source=t=>/^https:\/\/www\.bilibili\.com\//.test(t.source_url)?`<a target="_blank" rel="noreferrer" href="${esc(t.source_url)}">教学视频 ↗</a>`:'';
 
  $('export').onclick=async()=>{
@@ -65,15 +61,14 @@ function start(){
    document.title=pages[page]+' · 战斗档案';
    if(page===0) teamView();
    if(page===1) charactersView();
-   if(page===2) historyView();
  }
  function teamView(){
   const t=team;
   main.innerHTML=`<div class="layout"><aside class="stack side">
    <div class="side-head"><div class="title"><h1 class="side-title">队伍库</h1><small>${teams.filter(x=>x.phases.length).length} / ${teams.length} 已可视化</small></div>${search('find','搜索队伍或角色')}</div>
    <div id="choices"></div><section class="box overview"><div class="title"><h3>${icon('log')}数据概览</h3></div>
-   ${[['角色',characters.length],['已实测队伍',teams.filter(t=>getScores(t).length).length],['已核对战报',scores.length],['排轴阶段',teams.reduce((n,t)=>n+t.phases.length,0)]].map(a=>`<div class="line">${a[0]}<b>${a[1]}</b></div>`).join('')}
-   <div class="line"><button data-page="2">全部训练记录　→</button></div></section>
+   ${[['角色',characters.length],['队伍',teams.length],['共用方案',teams.reduce((n,t)=>n+(db.templates[t.id].rotations.length||1),0)]].map(a=>`<div class="line">${a[0]}<b>${a[1]}</b></div>`).join('')}
+</section>
   </aside><section class="stack">
     <div class="hero"><div class="crumb">千星奇域　/　${esc(t.scene)}</div>
     <h1>${esc(db.templates?.[t.id]?.title||t.name)}</h1>
@@ -86,7 +81,6 @@ function start(){
       return `<button class="member box" data-member="${i}">${sigil(m)}<span class="slot">0${i+1}</span><span><b>${esc(m.name)}</b><small>${esc(m.role)}</small>${caption}<small class="role-choice">${esc(equip?.label)}</small></span></button>`
     }).join('')}</div>
     <section id="timing" class="box"></section>
-    <section class="box" id="scores"></section>
   </section></div>`;
   const choices=()=>{
    const matches=teams.filter(t=>[t.name,t.scene,...t.slots.map(m=>m.name)].some(x=>x.includes($('find').value.trim())));
@@ -96,7 +90,7 @@ function start(){
      return `<button data-team="${teams.indexOf(x)}" class="choice ${x===t?'picked':''}" aria-pressed="${x===t}"><span class="row"><b>${esc(x.name)}</b>${label(x)}</span><small>${esc(x.scene)}　·　${caption}</small><span class="names">${x.slots.map(sigil).join('')}${icon('arrow',16)}</span></button>`
    }).join('')||'<div class="empty">没有匹配的队伍</div>';
   };
-  $('find').oninput=choices;choices();timeline();records();
+  $('find').oninput=choices;choices();timeline();
   window.AccountUI?.references(db,current,t,selectAccount);
  }
  function moves(s){
@@ -192,44 +186,6 @@ function start(){
    <div class="details"><b>${esc(m.name)}</b><span>${(s.start/1000).toFixed(2)} – ${(s.end/1000).toFixed(2)} s</span><span class="hint">${esc(moves(s))}</span><button data-keys>按键明细　↗</button></div>`;
   if(expanded && base)el.querySelector('.team-logic details').open=true;
  }
- function records(){
-  const rows=getScores(team).filter(r=>!duration||r.seconds===[0,60,120][duration]).sort((a,b)=>b.score.normalized-a.score.normalized);
-  $('scores').innerHTML=`<div class="title"><h2>${icon('log',20)}已核对战报</h2>${tags(['全部','60 秒','120 秒'],duration,'duration')}</div>`+table(rows,true);
- }
- const roundMetrics={
-   melt:{field:'melts',label:'融化次数',note:'融化次数仅统计首刀起 7 秒内由火神触发的反应。'}
- };
- function roundValues(values){
-   if(!Array.isArray(values))return [];
-   const numbers=values.map(n=>Number.isInteger(n)&&n>=0?n:null);
-   return numbers.some(n=>n!==null)?numbers:[];
- }
- function roundMetric(r){
-   const metric=roundMetrics[r.team];
-   if(!metric?.field)return null;
-   const values=roundValues(r.score?.[metric.field]);
-   return values.length?{...metric,values}:null;
- }
- function table(rows,stats){
-  if(!rows.length)return '<div class="empty">当前没有符合条件的记录<br>待实测的队伍不会生成模拟成绩</div>';
-  const mixed=rows.some(r=>r.team!==rows[0].team);
-  const metrics=rows.map(roundMetric), first=metrics.find(Boolean);
-  const heading=first?(mixed?'逐轮表现':'逐轮'+first.label):'';
-  const notes=new Set(stats?['折算 DPS 按目标时长计算，战报 DPS 按实际计时计算。']:[]);
-  for(const metric of metrics)if(metric?.note)notes.add(metric.note);
-  return `<div class="table"><table><thead><tr><th>编号</th><th>${stats?'排轴':'训练方案'}</th><th>时长</th>
-   ${stats?'':'<th>状态</th><th>OBS 复盘</th>'}
-   <th class="num">折算 DPS</th><th class="num">战报 DPS</th>
-   ${heading?`<th class="round-metric">${esc(heading)}</th>`:''}<th>详情</th></tr></thead><tbody>${rows.map((r,i)=>{
-   const b=r.score, metric=metrics[i];
-   const value=metric?(mixed?metric.label+'　':'')+metric.values.map(fmt).join(' / '):'—';
-   return `<tr data-run="${runs.indexOf(r)}"><td>${esc(date(r))}</td><td>${esc(b?.label||r.combo||'早期练习')}</td><td>${r.seconds?esc(r.seconds)+' s':'—'}</td>
-    ${stats?'':`<td>${badge(r.state,b?'':'neutral')}</td><td>${r.rounds.length?r.rounds.length+' 轮':'—'}</td>`}
-    <td class="num"><strong>${fmt(b?.normalized)}</strong></td><td class="num"><strong>${fmt(b?.dps)}</strong></td>
-    ${heading?`<td class="round-metric">${esc(value)}</td>`:''}<td><button class="textbtn">查看 ↗</button></td></tr>`
-  }).join('')}</tbody></table></div>`+(notes.size?`<p class="muted" style="margin-top:12px">${esc([...notes].join(''))}</p>`:'');
- }
-
  function charactersView(){
   const summary=name=>{
    const s=current.characters?.[name]?.stats||{};
@@ -240,21 +196,6 @@ function start(){
   main.innerHTML=`<h1 class="page-title">角色库</h1><p class="muted">卡片展示本账号最近记录的面板。打开角色可查看通用技巧、切换配装并核对各队操作。</p><div class="topline">${search('character','搜索角色名或元素')}</div><div class="tiles" id="tiles"></div>`;
   const draw=()=>$('tiles').innerHTML=characters.map((m,i)=>(m.name+(m.element||'')).includes($('character').value.trim())?`<button class="box tile" data-character="${i}">${sigil(m)}<h2>${esc(m.name)}</h2><div>${esc(m.role)}　·　${esc(m.investment||'命座未记录')}</div><small>${esc(m.weapon||'武器未记录')}　/　${esc(m.artifacts||'圣遗物未记录')}</small>${summary(m.name)}<p class="expand">${Object.keys(current.loadouts?.[m.name]?.items||{}).length} 套配装　·　通用技巧与操作 →</p></button>`:'').join('')||'<p>没有匹配的角色</p>';
   $('character').oninput=draw;draw();
- }
- function teamFilter(){
-  return `<select class="control" aria-label="筛选队伍" id="group"><option value="">全部队伍</option>${teams.map((t,i)=>`<option value="${i}">${esc(t.name)}</option>`).join('')}</select>`;
- }
- function matchesTeam(r){
-  return !$('group').value||teams[$('group').value].id===r.team;
- }
- function historyView(){
-  main.innerHTML='<h1 class="page-title">训练记录</h1><p class="muted">仅收录已核对的战报。按折算 DPS 从高到低排列。</p><div class="topline">'+teamFilter()+'<div id="filter"></div></div><section id="scores" class="box"></section>';
-  const draw=()=>{
-   const list=scores.filter(r=>matchesTeam(r)&&(!mode||r.seconds===[0,60,120][mode]));
-   $('filter').innerHTML=tags(filters,mode,'mode');
-   $('scores').innerHTML=table(list.sort((a,b)=>b.score.normalized-a.score.normalized),true);
-  };
-  $('group').onchange=draw;draw();
  }
  function show(name,html){
    modal.innerHTML=`<div class="title"><h2>${esc(name)}</h2><button class="close" aria-label="关闭" data-close>×</button></div>${html}`;
@@ -274,28 +215,8 @@ function start(){
      profile(m,teamId,active,feedback);
    }});
  }
- function scoreDetails(r){
-   const b=r.score, metric=roundMetric(r);
-   const items=[['折算 DPS',fmt(b.normalized)],['战报 DPS',fmt(b.dps)]];
-   if(Number.isInteger(b.hits)&&b.hits>=0)items.push([r.team==='melt'?'火神命中':'命中次数',fmt(b.hits)]);
-   const first=roundValues(b.first_hits), columns=[];
-   if(first.length)columns.push({label:'首刀伤害',values:first});
-   if(metric)columns.push(metric);
-   const length=Math.max(first.length,metric?.values.length||0);
-   const rounds=length?`<h3>逐轮表现</h3><div class="table"><table><thead><tr><th>轮次</th>
-     ${columns.map(c=>`<th>${esc(c.label)}</th>`).join('')}</tr></thead><tbody>
-     ${Array.from({length},(_,i)=>`<tr><td>第 ${i+1} 轮</td>${columns.map(c=>`<td>${fmt(c.values[i])}</td>`).join('')}</tr>`).join('')}
-     </tbody></table></div>`:'';
-   return facts(items)+`<p>实际计时 ${esc(b.elapsed)} 秒　·　总伤 ${esc(fmt(b.damage))}</p>${rounds}
-     <p class="copy">折算 DPS 按目标时长计算。战报 DPS 采用实际计时。${esc(metric?.note)}</p>`;
- }
- function evidence(r){
-   const b=r.score,t=teams.find(a=>a.id===r.team);
-   show(b.label,'<p class="copy">'+esc(t.name)+'　·　'+esc(t.scene)+'　·　'+b.seconds+' 秒</p>'+
-     scoreDetails(r));
- }
  document.addEventListener('click',e=>{
-   const btn=e.target.closest('button,[data-run]');if(!btn)return;
+   const btn=e.target.closest('button');if(!btn)return;
    const d=btn.dataset;
    if('close'in d)modal.close();
    if('page'in d){page=Number(d.page);render();window.scrollTo(0,0)}
@@ -304,8 +225,6 @@ function start(){
    if('rotation'in d)switchPlan(baseView,Number(d.rotation))
    if('phase'in d){phase=Number(d.phase);segment=0;timeline()}
    if('segment'in d){segment=Number(d.segment);timeline()}
-   if('duration'in d){duration=Number(d.duration);records()}
-   if('mode'in d){mode=Number(d.mode);$('group').onchange()}
    if('member'in d)profile(team.slots[d.member],team.id);
    if('character'in d)profile(characters[d.character]);
    if('info'in d)show(team.name,`<p class="copy">建队说明　${esc(team.description)}</p><h3>当前选用配装</h3>${team.slots.map(m=>`<div class="line"><b>${esc(m.name)}</b><small>${esc(m.weapon||'未记录')} · ${esc(m.artifacts||'未记录')}</small></div>`).join('')}<p class="copy">排轴由当前脚本生成，时间包含按键重试，未计入实战中的额外等待。${team.id==='wolf'?'每阶段独立计时，破盾进度决定下一步。':'两名辅助的 Q 冷却确认后才进入下一段。'}</p><div class="links">${source(team)}</div>`);
@@ -313,7 +232,6 @@ function start(){
      const p=selectedPhases()[phase],s=p.segments[segment];
      show(team.slots[s.slot-1].name+' · '+p.name,`<p class="copy">相对本阶段起点。重复按键为预定补按次数，技能是否成功需查录像。</p><div class="detail-list"><table><thead><tr><th>起点</th><th>按键</th><th>按住</th></tr></thead><tbody>${s.inputs.map(([t,k,ms])=>`<tr><td>${(t/1000).toFixed(3)} 秒</td><td>${esc(({L:'左键',R:'右键',forward:'前进'})[k]||k)}</td><td>${ms} ms</td></tr>`).join('')}</tbody></table></div>`);
    }
-   const tr=btn.closest('[data-run]');if(tr)evidence(runs[tr.dataset.run]);
  });
  modal.addEventListener('click',e=>{if(e.target===modal&&e.clientX<modal.getBoundingClientRect().left)modal.close()});
  window.AccountUI?.mount(db,selectAccount);
