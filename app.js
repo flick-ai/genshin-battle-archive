@@ -27,6 +27,7 @@ function start(){
  const pages=['队伍库','角色库','训练记录'];
  const main=$('main'),modal=$('modal');
  let baseView=0, rotation=0;
+ const lastPhase=new WeakMap();
  let page=0, phase=0, segment=0, duration=0, mode=0, filters=['全部','60 秒','120 秒'];
  const pickTeam=t=>{team=t;phase=segment=page=baseView=rotation=0;render()};
  function selectAccount(account,id){
@@ -89,7 +90,11 @@ function start(){
   </section></div>`;
   const choices=()=>{
    const matches=teams.filter(t=>[t.name,t.scene,...t.slots.map(m=>m.name)].some(x=>x.includes($('find').value.trim())));
-   $('choices').innerHTML=matches.map(x=>`<button data-team="${teams.indexOf(x)}" class="choice ${x===t?'picked':''}" aria-pressed="${x===t}"><span class="row"><b>${esc(x.name)}</b>${label(x)}</span><small>${esc(x.scene)}　·　${x.phases.length?x.phases.length+' 个排轴阶段':'待制作'}</small><span class="names">${x.slots.map(sigil).join('')}${icon('arrow',16)}</span></button>`).join('')||'<div class="empty">没有匹配的队伍</div>';
+   $('choices').innerHTML=matches.map(x=>{
+     const count=db.templates?.[x.id]?.rotations?.length;
+     const caption=count?count+' 套共用方案':x.phases.length?x.phases.length+' 个排轴阶段':'待制作';
+     return `<button data-team="${teams.indexOf(x)}" class="choice ${x===t?'picked':''}" aria-pressed="${x===t}"><span class="row"><b>${esc(x.name)}</b>${label(x)}</span><small>${esc(x.scene)}　·　${caption}</small><span class="names">${x.slots.map(sigil).join('')}${icon('arrow',16)}</span></button>`
+   }).join('')||'<div class="empty">没有匹配的队伍</div>';
   };
   $('find').oninput=choices;choices();timeline();records();
   window.AccountUI?.references(db,current,t,selectAccount);
@@ -98,42 +103,66 @@ function start(){
    const names={L:'普攻',R:'冲刺',forward:'前进',jump:'跳跃'};
    return [...new Set(s.inputs.map(([,k,d])=>k==='L'&&d>=300?'重击':names[k]||k))].join(' · ')||'切入';
  }
+ function plans(){
+   const list=db.templates?.[team.id]?.rotations||[];
+   return baseView?list:list.filter(p=>p.default||team.rotation_phases?.[p.id]);
+ }
  function selectedPhases(){
    const base=db.templates?.[team.id];
-   if(!baseView||!base)return team.phases;
-   return base.rotations?.[rotation]?.phases || base.phases;
+   const plan=plans()[rotation];
+   if(!baseView||!base)return team.rotation_phases?.[plan?.id]||team.phases;
+   return plan?.phases||base.phases;
  }
- function teamLogic(base){
+ function switchPlan(view,index){
+   lastPhase.set(selectedPhases(),phase);
+   const previous=plans()[rotation]?.id;
+   baseView=view;
+   rotation=index??Math.max(0,plans().findIndex(p=>p.id===previous));
+   phase=lastPhase.get(selectedPhases())??0;
+   segment=0;
+   timeline();
+ }
+ function planChoices(list){
+   if(list.length<2)return '';
+   const active=team.operations?.['玛薇卡']?.values?.combo||team.tuning?.combo;
+   const choices=list.map((plan,i)=>{
+     const name=!baseView&&plan.default?db.fields['玛薇卡']?.combo.choices[active]||plan.name:plan.name;
+     return `<button data-rotation="${i}" aria-pressed="${i===rotation}"><b>${esc(name)}</b><small>${esc(plan.seconds)} 秒${baseView&&plan.default?' · 默认':''}</small></button>`;
+   }).join('');
+   return `<div class="rotation-choice"><span>方案</span><div role="group" aria-label="排轴方案">${choices}</div></div>`;
+ }
+ function teamLogic(base,plan,p){
    if(!base)return '';
-   const stage=base.stages[phase];
-   const plan=baseView?base.rotations?.[rotation]:null;
+   const stage=(plan?.stages||base.stages)[phase]||p;
+   const fixed=!!plan?.stages;
    const combo=v=>db.fields['玛薇卡']?.combo.choices[v]||v;
    const changes=[];
    const defaults=base.defaults;
-   if(!baseView){
+   if(!baseView&&!fixed){
      for(const [k,label] of [['combo','基础连招'],['wait_q','开大等待'],['wait_z','首重等待']]){
        const value=team.tuning?.[k], format=x=>k==='combo'?combo(x):x+' ms';
        if(value!=null && value!==defaults[k])changes.push(label+' '+format(defaults[k])+' → '+format(value));
      }
+     for(const [i,row] of team.phases.entries()){
+       if(row.name!==base.stages[i]?.name)changes.push(row.name);
+     }
+   }
+   if(!baseView){
      for(const [name,rule] of Object.entries(team.operations||{})){
        for(const [k,v] of Object.entries(rule.values)){
+         if(fixed&&k==='combo')continue;
          const field=db.fields[name][k];
          changes.push(name+' · '+field.label+' '+(field.choices?.[v]||v+' ms'));
        }
      }
-     for(const [i,p] of team.phases.entries()){
-       if(p.name!==base.stages[i].name)changes.push(p.name);
-     }
    }
-   const tuning=baseView?(plan?.tuning||defaults):team.tuning;
-   const active=baseView?tuning.combo:team.operations?.['玛薇卡']?.values?.combo||tuning?.combo;
-   const short=tuning?.combo && stage.id!=='long';
-   const basic=short?'开大额外等待 '+tuning.wait_q+' ms，首重额外等待 '+tuning.wait_z+' ms。':
+   const tuning=fixed?null:baseView?plan?.tuning:team.tuning;
+   const basic=tuning?.combo?'开大额外等待 '+tuning.wait_q+' ms，首重额外等待 '+tuning.wait_z+' ms。':
      team.id==='wolf'?'实战根据盾条选择阶段，火神默认使用双码头。':'';
    const summary=baseView?'共用逻辑':'本号排轴'+(changes.length?' · '+changes.length+' 项调整':' · 沿用默认操作');
    return `<div class="team-logic">
-    <div class="team-rule"><b>${esc(stage.when)}${short?' · '+esc(combo(active)):''}</b><span>${esc(selectedPhases()[phase].action||stage.action)}</span></div>
-    ${short&&plan?`<div>${esc(plan.description)}</div>`:''}
+    <div class="team-rule"><b>${esc(p.when||stage.when)}</b><span>${esc(p.action||stage.action)}</span></div>
+    ${plan&&(baseView||fixed)?`<div>${esc(plan.description)}</div>`:''}
     <details><summary>${esc(summary)} · 模板 v${esc(base.version)}</summary>
       <p>${esc(base.objective)}${esc(basic)}</p>
       <ol>${base.checks.map(text=>`<li>${esc(text)}</li>`).join('')}</ol>
@@ -147,11 +176,12 @@ function start(){
   if(!p){el.innerHTML='<div class="empty">还未注册排轴</div>';return}
   const s=p.segments[segment], m=team.slots[s.slot-1];
   const expanded=el.querySelector('.team-logic details')?.open;
-  const choices=baseView && base?.rotations?.length>1 && base.stages[phase].id!=='long';
+  const list=plans();
+  const stages=tags(phases.map(x=>x.name),phase,'phase');
   el.innerHTML=`<div class="title"><h2>${icon('chart',20)}队伍排轴</h2>${base?tags(['本号排轴','共用模板'],baseView,'baseview'):''}</div>
-   ${choices?`<div class="rotation-choice"><b>60 秒方案</b>${tags(base.rotations.map(x=>x.name+(x.default?' · 默认':'')),rotation,'rotation')}<small>仅预览，不更改本号设置</small></div>`:''}
-   ${tags(phases.map(x=>x.name),phase,'phase')}
-   ${teamLogic(base)}
+   ${planChoices(list)}
+   ${list.length>1?`<div class="stage-choice"><span>阶段</span>${stages}</div>`:stages}
+   ${teamLogic(base,list[rotation],p)}
    <div class="chart"><div class="axis"><span>计划时间 / 秒</span><div class="ticks">${Array.from({length:6},(_,i)=>`<span>${(i*p.ms/5000).toFixed(i?1:0)}</span>`).join('')}</div></div>
    ${team.slots.map((a,i)=>`<div class="lane"><div class="line">${sigil(a)}${esc(a.name)}</div><div class="track">${p.segments.map((v,n)=>{
     if(v.slot!==i+1)return '';
@@ -185,15 +215,17 @@ function start(){
   const mixed=rows.some(r=>r.team!==rows[0].team);
   const metrics=rows.map(roundMetric), first=metrics.find(Boolean);
   const heading=first?(mixed?'逐轮表现':'逐轮'+first.label):'';
-  const notes=new Set(stats?['折算 DPS 按总伤除以目标时长计算。']:[]);
+  const notes=new Set(stats?['折算 DPS 按目标时长计算，战报 DPS 按实际计时计算。']:[]);
   for(const metric of metrics)if(metric?.note)notes.add(metric.note);
   return `<div class="table"><table><thead><tr><th>编号</th><th>${stats?'排轴':'训练方案'}</th><th>时长</th>
-   ${stats?'<th class="num">折算 DPS</th><th class="num">战报 DPS</th>':'<th>状态</th><th>OBS 复盘</th><th>折算 DPS</th>'}
+   ${stats?'':'<th>状态</th><th>OBS 复盘</th>'}
+   <th class="num">折算 DPS</th><th class="num">战报 DPS</th>
    ${heading?`<th class="round-metric">${esc(heading)}</th>`:''}<th>详情</th></tr></thead><tbody>${rows.map((r,i)=>{
    const b=r.score, metric=metrics[i];
    const value=metric?(mixed?metric.label+'　':'')+metric.values.map(fmt).join(' / '):'—';
    return `<tr data-run="${runs.indexOf(r)}"><td>${esc(date(r))}</td><td>${esc(b?.label||r.combo||'早期练习')}</td><td>${r.seconds?esc(r.seconds)+' s':'—'}</td>
-    ${stats?`<td class="num"><strong>${fmt(b.normalized)}</strong></td><td class="num">${fmt(b.dps)}</td>`:`<td>${badge(r.state,b?'':'neutral')}</td><td>${r.rounds.length?r.rounds.length+' 轮':'—'}</td><td>${fmt(b?.normalized)}</td>`}
+    ${stats?'':`<td>${badge(r.state,b?'':'neutral')}</td><td>${r.rounds.length?r.rounds.length+' 轮':'—'}</td>`}
+    <td class="num"><strong>${fmt(b?.normalized)}</strong></td><td class="num"><strong>${fmt(b?.dps)}</strong></td>
     ${heading?`<td class="round-metric">${esc(value)}</td>`:''}<td><button class="textbtn">查看 ↗</button></td></tr>`
   }).join('')}</tbody></table></div>`+(notes.size?`<p class="muted" style="margin-top:12px">${esc([...notes].join(''))}</p>`:'');
  }
@@ -268,8 +300,8 @@ function start(){
    if('close'in d)modal.close();
    if('page'in d){page=Number(d.page);render();window.scrollTo(0,0)}
    if('team'in d){modal.close();pickTeam(teams[d.team])}
-   if('baseview'in d){baseView=Number(d.baseview);segment=0;timeline()}
-   if('rotation'in d){rotation=Number(d.rotation);segment=0;timeline()}
+   if('baseview'in d)switchPlan(Number(d.baseview))
+   if('rotation'in d)switchPlan(baseView,Number(d.rotation))
    if('phase'in d){phase=Number(d.phase);segment=0;timeline()}
    if('segment'in d){segment=Number(d.segment);timeline()}
    if('duration'in d){duration=Number(d.duration);records()}

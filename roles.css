@@ -45,9 +45,21 @@
 @media(max-width:600px){.role-edit{padding:10px}.role-tabs button{font-size:13px}.role-dialog .role-tabs{gap:17px}.role-scopes button{font-size:12px}.role-dialog select{max-width:190px}.role-dialog .role-choose{gap:5px}.role-context label,.role-choose label{max-width:100%}.role-value{font-size:13px}.role-choose label{min-width:0}}
 
 #timing>.tabset{display:inline-flex;flex-wrap:wrap;max-width:100%;white-space:normal;overflow:visible}
-.rotation-choice{display:flex;align-items:center;gap:8px 14px;flex-wrap:wrap;margin-bottom:12px;font-size:13px}
-.rotation-choice .tabset{background:var(--cream)}
-.rotation-choice button.on{color:var(--gold)}
+.rotation-choice,.stage-choice{display:flex;align-items:center;gap:16px;font-size:13px}
+.rotation-choice>span,.stage-choice>span{font-weight:600;color:var(--dim);flex:none}
+.rotation-choice{margin-bottom:14px}
+.rotation-choice [role=group]{display:flex;gap:8px;flex:1;max-width:630px}
+.rotation-choice button{display:flex;gap:9px;align-items:baseline;justify-content:center;flex:1;padding:10px 6px;border:1px solid var(--line);border-radius:9px}
+.rotation-choice button:hover{border-color:#bd8d46}
+.rotation-choice [aria-pressed=true]{background:var(--cream);border-color:#bd8d46;color:#855518}
+.rotation-choice [aria-pressed=true] small{color:inherit}
+.stage-choice .tabset{flex-wrap:wrap}
+@media(max-width:760px){
+  .rotation-choice,.stage-choice{gap:9px;font-size:12px}
+  .rotation-choice [role=group]{gap:5px}
+  .rotation-choice button{align-items:center;flex-direction:column;gap:4px;padding:7px 2px}
+  .rotation-choice small{font-size:11px}
+}
 .team-logic{margin:14px 0 18px;padding:12px 16px;background:#f4f7fb;border-radius:10px;line-height:1.65;color:#43586f;font-size:13px}
 .team-rule b{color:#283d56;margin-right:12px}
 .team-logic details{margin-top:5px;font-size:13px}

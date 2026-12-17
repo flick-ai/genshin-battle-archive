@@ -135,10 +135,10 @@
       }
     }
     if (current.id === other.id) {
-      for (const [i, stage] of current.phases.entries()) {
-        const compared = other.phases[i];
-        if (compared && stage.name !== compared.name) {
-          block.append(comparison('阶段调整', stage.name, compared.name));
+      for (let i = 0; i < Math.max(current.phases.length, other.phases.length); i++) {
+        const from = current.phases[i]?.name, to = other.phases[i]?.name;
+        if (from !== to) {
+          block.append(comparison('阶段调整', from || '沿用常规循环', to || '沿用常规循环'));
         }
       }
     }
