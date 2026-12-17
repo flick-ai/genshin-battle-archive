@@ -26,8 +26,9 @@ function start(){
  let current,teams,runs,scores,characters,team;
  const pages=['队伍库','角色库','训练记录'];
  const main=$('main'),modal=$('modal');
+ let baseView=0;
  let page=0, phase=0, segment=0, duration=0, mode=0, filters=['全部','60 秒','120 秒'];
- const pickTeam=t=>{team=t;phase=0;segment=0;page=0;render()};
+ const pickTeam=t=>{team=t;phase=0;segment=0;page=0;baseView=0;render()};
  function selectAccount(account,id){
    current=account;
    teams=account.teams;
@@ -43,7 +44,7 @@ function start(){
    }
    characters=[...index.values()];
    team=teams.find(t=>t.id===id)||teams[0];
-   phase=segment=duration=mode=0;
+   phase=segment=duration=mode=baseView=0;
    if(id)page=0;
    modal.close();modal.replaceChildren();window.AccountUI?.sync(current);render();
    window.scrollTo(0,0);
@@ -74,7 +75,7 @@ function start(){
    <div class="line"><button data-page="2">全部训练记录　→</button></div></section>
   </aside><section class="stack">
     <div class="hero"><div class="crumb">千星奇域　/　${esc(t.scene)}</div>
-    <h1>${esc(t.id==='melt'?'玛薇卡融化队':t.id==='wolf'?'玛薇卡冰狼队':t.name)}</h1>
+    <h1>${esc(db.templates?.[t.id]?.title||t.name)}</h1>
     <p>${esc(t.name)}　·　${t.id==='melt'?'110 级木桩　·　满能量起手':t.id==='wolf'?'扩散破盾　·　待实机验证':'排轴预览'}</p>
     <div class="links"><button data-info>队伍详情　→</button>${source(t)}</div></div>
     <div class="members">${t.slots.map((m,i)=>{
@@ -97,11 +98,46 @@ function start(){
    const names={L:'普攻',R:'冲刺',forward:'前进',jump:'跳跃'};
    return [...new Set(s.inputs.map(([,k,d])=>k==='L'&&d>=300?'重击':names[k]||k))].join(' · ')||'切入';
  }
+ function selectedPhases(){
+   return baseView ? db.templates?.[team.id]?.phases || team.phases : team.phases;
+ }
+ function teamLogic(base){
+   if(!base)return '';
+   const stage=base.stages[phase];
+   const combo=v=>db.fields['玛薇卡'].combo.choices[v]||v;
+   const changes=[];
+   const defaults=base.defaults;
+   for(const [k,label] of [['combo','起手连招'],['wait_q','开大等待'],['wait_z','首重等待']]){
+     const value=team.tuning?.[k], format=x=>k==='combo'?combo(x):x+' ms';
+     if(value!=null && value!==defaults[k])changes.push(label+' '+format(defaults[k])+' → '+format(value));
+   }
+   for(const [name,rule] of Object.entries(team.operations||{})){
+     for(const [k,v] of Object.entries(rule.values)){
+       const field=db.fields[name][k];
+       changes.push(name+' · '+field.label+' '+(field.choices?.[v]||v+' ms'));
+     }
+   }
+   const basic=defaults.combo?
+     '60 秒默认采用'+combo(defaults.combo)+'，开大等待 '+defaults.wait_q+' ms，首重等待 '+defaults.wait_z+' ms。':
+     '实战根据盾条选择阶段，火神默认使用双码头。';
+   return `<div class="team-logic">
+    <div class="team-rule"><b>${esc(stage.when)}</b><span>${esc(stage.action)}</span></div>
+    <details><summary>共用逻辑 v${esc(base.version)} · ${changes.length?'本号 '+changes.length+' 项调整':'本号沿用默认操作'}</summary>
+      <p>${esc(base.objective)}${esc(basic)}</p>
+      <ol>${base.checks.map(text=>`<li>${esc(text)}</li>`).join('')}</ol>
+      <p>${esc(base.review)}</p>
+      ${changes.length?`<div class="team-changes"><b>本号设置</b> ${changes.map(esc).join('　·　')}</div>`:''}
+    </details></div>`;
+ }
  function timeline(){
-  const p=team.phases[phase], el=$('timing');
+  const phases=selectedPhases(), base=db.templates?.[team.id];
+  const p=phases[phase], el=$('timing');
   if(!p){el.innerHTML='<div class="empty">还未注册排轴</div>';return}
   const s=p.segments[segment], m=team.slots[s.slot-1];
-  el.innerHTML=`<div class="title"><h2>${icon('chart',20)}队伍排轴</h2>${tags(team.phases.map(x=>x.name),phase,'phase')}</div>
+  const expanded=el.querySelector('.team-logic details')?.open;
+  el.innerHTML=`<div class="title"><h2>${icon('chart',20)}队伍排轴</h2>${base?tags(['本号排轴','共用模板'],baseView,'baseview'):''}</div>
+   ${tags(phases.map(x=>x.name),phase,'phase')}
+   ${teamLogic(base)}
    <div class="chart"><div class="axis"><span>计划时间 / 秒</span><div class="ticks">${Array.from({length:6},(_,i)=>`<span>${(i*p.ms/5000).toFixed(i?1:0)}</span>`).join('')}</div></div>
    ${team.slots.map((a,i)=>`<div class="lane"><div class="line">${sigil(a)}${esc(a.name)}</div><div class="track">${p.segments.map((v,n)=>{
     if(v.slot!==i+1)return '';
@@ -110,6 +146,7 @@ function start(){
     return `<button title="${esc(title)}" aria-label="${esc(title)}" class="block ${element[a.element]} ${n===segment?'on':''}" style="left:${100*v.start/p.ms}%;width:${width}%" data-segment="${n}">${esc(caption)}</button>`;
    }).join('')}</div></div>`).join('')}</div>
    <div class="details"><b>${esc(m.name)}</b><span>${(s.start/1000).toFixed(2)} – ${(s.end/1000).toFixed(2)} s</span><span class="hint">${esc(moves(s))}</span><button data-keys>按键明细　↗</button></div>`;
+  if(expanded && base)el.querySelector('.team-logic details').open=true;
  }
  function records(){
   const rows=getScores(team).filter(r=>!duration||r.seconds===[0,60,120][duration]).sort((a,b)=>b.score.normalized-a.score.normalized);
@@ -172,6 +209,7 @@ function start(){
    if('close'in d)modal.close();
    if('page'in d){page=Number(d.page);render();window.scrollTo(0,0)}
    if('team'in d){modal.close();pickTeam(teams[d.team])}
+   if('baseview'in d){baseView=Number(d.baseview);segment=0;timeline()}
    if('phase'in d){phase=Number(d.phase);segment=0;timeline()}
    if('segment'in d){segment=Number(d.segment);timeline()}
    if('duration'in d){duration=Number(d.duration);records()}
@@ -180,7 +218,7 @@ function start(){
    if('character'in d)profile(characters[d.character]);
    if('info'in d)show(team.name,`<p class="copy">建队说明　${esc(team.description)}</p><h3>当前选用配装</h3>${team.slots.map(m=>`<div class="line"><b>${esc(m.name)}</b><small>${esc(m.weapon||'未记录')} · ${esc(m.artifacts||'未记录')}</small></div>`).join('')}<p class="copy">排轴由当前脚本生成，时间包含按键重试，未计入实战中的额外等待。${team.id==='wolf'?'每阶段独立计时，破盾进度决定下一步。':'两名辅助的 Q 冷却确认后才进入下一段。'}</p><div class="links">${source(team)}</div>`);
    if('keys'in d){
-     const p=team.phases[phase],s=p.segments[segment];
+     const p=selectedPhases()[phase],s=p.segments[segment];
      show(team.slots[s.slot-1].name+' · '+p.name,`<p class="copy">相对本阶段起点。重复按键为预定补按次数，技能是否成功需查录像。</p><div class="detail-list"><table><thead><tr><th>起点</th><th>按键</th><th>按住</th></tr></thead><tbody>${s.inputs.map(([t,k,ms])=>`<tr><td>${(t/1000).toFixed(3)} 秒</td><td>${esc(({L:'左键',R:'右键',forward:'前进'})[k]||k)}</td><td>${ms} ms</td></tr>`).join('')}</tbody></table></div>`);
    }
    const tr=btn.closest('[data-run]');if(tr)evidence(runs[tr.dataset.run]);
