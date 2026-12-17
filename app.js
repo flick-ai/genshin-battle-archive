@@ -1,0 +1,151 @@
+'use strict';
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,k=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[k]));
+const fmt=n=>n==null?'—':n.toLocaleString('zh-CN');
+const icons={
+ team:'M3 5h7v6H3zM14 5h7v6h-7zM3 15h7v5H3zM14 15h7v5h-7z',
+ char:'M12 3a4 4 0 1 0 0 8 4 4 0 1 0 0-8M4 21v-2a7 6 0 0 1 7-5h2a7 6 0 0 1 7 5v2',
+ log:'M4 3h16v18H4zM8 8h8M8 12h8M8 16h5',
+ search:'M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0M15 15l6 6',
+ arrow:'m9 5 7 7-7 7',export:'M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5',
+ chart:'M4 20V5m0 15h17M8 8h8m-4 4h8M7 16h6',
+ fire:'M13 2C15 8 6 8 9 14c-3-1-3-3-3-3-5 10 7 13 11 9 4-3 4-9 0-13 0 3-1 4-2 4 1-4 0-7-2-9zM12 21q-4-3 1-8 0 3 2 4t-1 4',
+ ice:'M12 2v20m-3-17 3 3 3-3m-6 14 3-3 3 3M3 7l18 10M3 17 21 7M4 11l4-1-1-4m10 12-1-4 4-1M7 18l1-4-4-1m16-2-4-1 1-4',
+ geo:'M12 2 22 12 12 22 2 12zM12 7l5 5-5 5-5-5zM12 2v5m5 5h5M12 17v5M2 12h5',
+ wind:'M3 7h10a3 3 0 1 0-3-3M2 12h17a3 3 0 1 0-2-5M4 17h10a3 3 0 1 1-3 3'
+};
+function icon(id,w=18){return `<svg aria-hidden="true" width="${w}" height="${w}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="${icons[id]}"/></svg>`}
+const element={'风':'wind','冰':'ice','岩':'geo','火':'fire'};
+const sigil=m=>`<span title="${esc(m.element)}元素" class="sigil ${element[m.element]}">${icon(element[m.element])}</span>`;
+const facts=items=>`<div class="facts">${items.map(([k,v])=>`<div><small>${esc(k)}</small><b>${esc(v??'未记录')}</b></div>`).join('')}</div>`;
+const badge=(label,tone='')=>`<span class="badge ${tone}">${esc(label)}</span>`;
+const tags=(list,active,act)=>`<div class="tabset">${list.map((k,i)=>`<button data-${act}="${i}" class="${i===active?'on':''}" aria-pressed="${i===active}">${esc(k)}</button>`).join('')}</div>`;
+const search=(id,ph)=>`<label class="search">${icon('search',16)}<input type="search" aria-label="${ph}" id="${id}" placeholder="${ph}"></label>`;
+const db=window.CATALOG;
+if(db?.teams?.length) start();
+function start(){
+ const teams=db.teams,runs=db.runs,scores=runs.filter(r=>r.score);
+ const characters=[...new Map(teams.flatMap(t=>t.slots.map(m=>[m.name,m]))).values()];
+ const pages=['队伍库','角色库','训练记录'];
+ let page=0, team=teams[0], phase=0, segment=0, duration=0, mode=0, filters=['全部','60 秒','120 秒'];
+ const pickTeam=t=>{team=t;phase=0;segment=0;page=0;render()};
+ const getScores=t=>scores.filter(r=>r.team===t.id);
+ const label=t=>getScores(t).length?badge('已实测'):badge('待实测','pending');
+ const date=r=>'#'+String(runs.indexOf(r)+1).padStart(2,'0');
+ const source=t=>/^https:\/\/www\.bilibili\.com\//.test(t.source_url)?`<a target="_blank" rel="noreferrer" href="${esc(t.source_url)}">教学视频 ↗</a>`:'';
+
+ $('export').onclick=async()=>{
+  try {await navigator.clipboard.writeText(location.href);$('export').textContent='链接已复制'}
+  catch {window.prompt('复制此链接',location.href)}
+  setTimeout(()=>$('export').textContent='分享链接',1800);
+ };
+ function render(){
+   $('nav').innerHTML=pages.map((p,i)=>`<button class="${page===i?'on':''}" data-page="${i}" aria-pressed="${page===i}">${icon(['team','char','log'][i])}${p}</button>`).join('');
+   document.title=pages[page]+' · 战斗档案';
+   if(page===0) teamView();
+   if(page===1) charactersView();
+   if(page===2) historyView();
+ }
+ function teamView(){
+  const t=team;
+  main.innerHTML=`<div class="layout"><aside class="stack side">
+   <div class="side-head"><div class="title"><h1 class="side-title">队伍库</h1><small>${teams.filter(x=>x.phases.length).length} / ${teams.length} 已可视化</small></div>${search('find','搜索队伍或角色')}</div>
+   <div id="choices"></div><section class="box overview"><div class="title"><h3>${icon('log')}数据概览</h3></div>
+   ${[['角色',characters.length],['已实测队伍',teams.filter(t=>getScores(t).length).length],['已核对战报',scores.length],['排轴阶段',teams.reduce((n,t)=>n+t.phases.length,0)]].map(a=>`<div class="line">${a[0]}<b>${a[1]}</b></div>`).join('')}
+   <div class="line"><button data-page="2">全部训练记录　→</button></div></section>
+  </aside><section class="stack">
+    <div class="hero"><div class="crumb">千星奇域　/　${esc(t.scene)}</div>
+    <h1>${esc(t.id==='melt'?'玛薇卡融化队':t.id==='wolf'?'玛薇卡冰狼队':t.name)}</h1>
+    <p>${esc(t.name)}　·　${t.id==='melt'?'110 级木桩　·　满能量起手':t.id==='wolf'?'扩散破盾　·　待实机验证':'排轴预览'}</p>
+    <div class="links"><button data-info>队伍详情　→</button>${source(t)}</div></div>
+    <div class="members">${t.slots.map((m,i)=>`<button class="member box" data-member="${i}">${sigil(m)}<span class="slot">0${i+1}</span><span><b>${esc(m.name)}</b><small>${esc(m.role)}</small></span></button>`).join('')}</div>
+    <section id="timing" class="box"></section>
+    <section class="box" id="scores"></section>
+  </section></div>`;
+  const choices=()=>{
+   const matches=teams.filter(t=>[t.name,t.scene,...t.slots.map(m=>m.name)].some(x=>x.includes($('find').value.trim())));
+   $('choices').innerHTML=matches.map(x=>`<button data-team="${teams.indexOf(x)}" class="choice ${x===t?'picked':''}" aria-pressed="${x===t}"><span class="row"><b>${esc(x.name)}</b>${label(x)}</span><small>${esc(x.scene)}　·　${x.phases.length?x.phases.length+' 个排轴阶段':'待制作'}</small><span class="names">${x.slots.map(sigil).join('')}${icon('arrow',16)}</span></button>`).join('')||'<div class="empty">没有匹配的队伍</div>';
+  };
+  $('find').oninput=choices;choices();timeline();records();
+ }
+ function moves(s){
+   const names={L:'普攻',R:'冲刺',forward:'前进',jump:'跳跃'};
+   return [...new Set(s.inputs.map(([,k,d])=>k==='L'&&d>=300?'重击':names[k]||k))].join(' · ')||'切入';
+ }
+ function timeline(){
+  const p=team.phases[phase], el=$('timing');
+  if(!p){el.innerHTML='<div class="empty">还未注册排轴</div>';return}
+  const s=p.segments[segment], m=team.slots[s.slot-1];
+  el.innerHTML=`<div class="title"><h2>${icon('chart',20)}队伍排轴</h2>${tags(team.phases.map(x=>x.name),phase,'phase')}</div>
+   <div class="chart"><div class="axis"><span>计划时间 / 秒</span><div class="ticks">${Array.from({length:6},(_,i)=>`<span>${(i*p.ms/5000).toFixed(i?1:0)}</span>`).join('')}</div></div>
+   ${team.slots.map((a,i)=>`<div class="lane"><div class="line">${sigil(a)}${esc(a.name)}</div><div class="track">${p.segments.map((v,n)=>{
+    if(v.slot!==i+1)return '';
+    const width=100*(v.end-v.start)/p.ms, text=moves(v),caption=width>19?text:width>9?text.split(' · ').slice(0,2).join(' '):text.split(' · ')[0];
+    const title=a.name+' '+(v.start/1000).toFixed(2)+'s '+text;
+    return `<button title="${esc(title)}" aria-label="${esc(title)}" class="block ${element[a.element]} ${n===segment?'on':''}" style="left:${100*v.start/p.ms}%;width:${width}%" data-segment="${n}">${esc(caption)}</button>`;
+   }).join('')}</div></div>`).join('')}</div>
+   <div class="details"><b>${esc(m.name)}</b><span>${(s.start/1000).toFixed(2)} – ${(s.end/1000).toFixed(2)} s</span><span class="hint">${esc(moves(s))}</span><button data-keys>按键明细　↗</button></div>`;
+ }
+ function records(){
+  const rows=getScores(team).filter(r=>!duration||r.seconds===[0,60,120][duration]).sort((a,b)=>b.score.normalized-a.score.normalized);
+  $('scores').innerHTML=`<div class="title"><h2>${icon('log',20)}已核对战报</h2>${tags(['全部','60 秒','120 秒'],duration,'duration')}</div>`+table(rows,true);
+ }
+ function table(rows,stats){
+  if(!rows.length)return '<div class="empty">当前没有符合条件的记录<br>待实测的队伍不会生成模拟成绩</div>';
+  return `<div class="table"><table><thead><tr><th>编号</th><th>${stats?'排轴':'训练方案'}</th><th>时长</th>${stats?'<th class="num">折算 DPS</th><th class="num">战报 DPS</th><th>逐轮融化</th>':'<th>状态</th><th>OBS 复盘</th><th>折算 DPS</th>'}<th>详情</th></tr></thead><tbody>${rows.map(r=>{
+   const b=r.score;
+   return `<tr data-run="${runs.indexOf(r)}"><td>${esc(date(r))}</td><td>${esc(b?.label||r.combo||'早期练习')}</td><td>${r.seconds?esc(r.seconds)+' s':'—'}</td>${stats?`<td class="num"><strong>${fmt(b.normalized)}</strong></td><td class="num">${fmt(b.dps)}</td><td>${esc(b.melts?.join(' / ')||'—')}</td>`:`<td>${badge(r.state,b?'':'neutral')}</td><td>${r.rounds.length?r.rounds.length+' 轮':'—'}</td><td>${fmt(b?.normalized)}</td>`}<td><button class="textbtn">查看 ↗</button></td></tr>`
+  }).join('')}</tbody></table></div>`+(stats?'<p class="muted" style="margin-top:12px">折算 DPS 按总伤除以目标时长计算。融化仅统计首刀起 7 秒内由火神触发的反应。</p>':'');
+ }
+
+ function charactersView(){
+  main.innerHTML=`<h1 class="page-title">角色库</h1><p class="muted">按角色查看所在编队和已知配装</p><div class="topline">${search('character','搜索角色名或元素')}</div><div class="tiles" id="tiles"></div>`;
+  const draw=()=>$('tiles').innerHTML=characters.map((m,i)=>(m.name+m.element).includes($('character').value.trim())?`<button class="box tile" data-character="${i}">${sigil(m)}<h2>${esc(m.name)}</h2><div>${esc(m.role)}　·　${esc(m.investment||'命座未记录')}</div><small>${esc(m.weapon||'武器未记录')}　/　${esc(m.artifacts||'圣遗物未记录')}</small><p class="expand">查看所在队伍 →</p></button>`:'').join('')||'<p>没有匹配的角色</p>';
+  $('character').oninput=draw;draw();
+ }
+ function historyView(){
+  main.innerHTML='<h1 class="page-title">训练记录</h1><p class="muted">仅收录核对过的木桩战报。按折算 DPS 从高到低排列。</p><div class="topline"><div id="filter"></div></div><section id="scores" class="box"></section>';
+  $('filter').innerHTML=tags(filters,mode,'mode');
+  $('scores').innerHTML=table(scores.filter(r=>!mode||r.seconds===[0,60,120][mode]).sort((a,b)=>b.score.normalized-a.score.normalized),true);
+ }
+ function show(name,html){
+   modal.innerHTML=`<div class="title"><h2>${esc(name)}</h2><button class="close" aria-label="关闭" data-close>×</button></div>${html}`;
+   modal.showModal();
+ }
+ function profile(m){
+  show(m.name,sigil(m)+facts([['配置',m.investment],['武器',m.weapon],['圣遗物',m.artifacts]])+`<p class="copy">${esc(m.element)}元素　·　${esc(m.role)}</p><h3>所在队伍</h3><div class="links">${teams.map((t,i)=>{
+    const pos=t.slots.findIndex(x=>x.name===m.name);
+    return pos<0?'':`<button data-team="${i}">${esc(t.name)}　·　${pos+1} 号位 →</button>`
+  }).join('')}</div>`);
+ }
+ function evidence(r){
+   const b=r.score,t=teams.find(a=>a.id===r.team);
+   const cells=(b.melts||[]).map((n,i)=>'<tr><td>第 '+(i+1)+' 轮</td><td>'+fmt(b.first_hits?.[i])+'</td><td>'+fmt(n)+'</td></tr>').join('');
+   show(b.label,'<p class="copy">'+esc(t.name)+'　·　'+esc(t.scene)+'　·　'+b.seconds+' 秒</p>'+
+     facts([['折算 DPS',fmt(b.normalized)],['战报 DPS',fmt(b.dps)],['火神命中',b.hits]])+
+     '<p>实际计时 '+b.elapsed+' 秒　·　总伤 '+fmt(b.damage)+'</p>'+
+     (cells?'<h3>逐轮表现</h3><table><thead><tr><th>轮次</th><th>首刀伤害</th><th>大招期间融化</th></tr></thead><tbody>'+cells+'</tbody></table>':'')+
+     '<p class="copy">折算 DPS 按目标时长计算。战报 DPS 采用实际计时。融化统计仅含首刀起 7 秒内由火神本人触发的反应。</p>');
+ }
+ document.addEventListener('click',e=>{
+   const btn=e.target.closest('button,[data-run]');if(!btn)return;
+   const d=btn.dataset;
+   if('close'in d)modal.close();
+   if('page'in d){page=Number(d.page);render();window.scrollTo(0,0)}
+   if('team'in d){modal.close();pickTeam(teams[d.team])}
+   if('phase'in d){phase=Number(d.phase);segment=0;timeline()}
+   if('segment'in d){segment=Number(d.segment);timeline()}
+   if('duration'in d){duration=Number(d.duration);records()}
+   if('mode'in d){mode=Number(d.mode);historyView()}
+   if('member'in d)profile(team.slots[d.member]);
+   if('character'in d)profile(characters[d.character]);
+   if('info'in d)show(team.name,`<p class="copy">${esc(team.description)}</p><p class="copy">排轴由当前脚本生成，时间包含按键重试，未计入实战中的额外等待。${team.id==='wolf'?'每阶段独立计时，破盾进度决定下一步。':'两名辅助的 Q 冷却确认后才进入下一段。'}</p><div class="links">${source(team)}</div>`);
+   if('keys'in d){
+     const p=team.phases[phase],s=p.segments[segment];
+     show(team.slots[s.slot-1].name+' · '+p.name,`<p class="copy">相对本阶段起点。重复按键为预定补按次数，技能是否成功需查录像。</p><div class="detail-list"><table><thead><tr><th>起点</th><th>按键</th><th>按住</th></tr></thead><tbody>${s.inputs.map(([t,k,ms])=>`<tr><td>${(t/1000).toFixed(3)} 秒</td><td>${esc(({L:'左键',R:'右键',forward:'前进'})[k]||k)}</td><td>${ms} ms</td></tr>`).join('')}</tbody></table></div>`);
+   }
+   const tr=btn.closest('[data-run]');if(tr)evidence(runs[tr.dataset.run]);
+ });
+ modal.addEventListener('click',e=>{if(e.target===modal&&e.clientX<modal.getBoundingClientRect().left)modal.close()});
+ render();
+}
