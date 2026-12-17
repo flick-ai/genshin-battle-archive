@@ -2,10 +2,6 @@
 (() => {
   'use strict';
 
-  const comboNames = new Map([
-    ['double', '双码头'], ['melt6', '单码头'], ['hybrid', '混合码头'],
-    ['finish', '混合收尾'], ['brake', '落地切人']
-  ]);
   const equipment = [['investment', '配置'], ['weapon', '武器'], ['artifacts', '圣遗物']];
   let picker = null;
 
@@ -55,10 +51,6 @@
     });
     const counts = el('small', 'account-counts');
     counts.setAttribute('aria-live', 'polite');
-    if (data.accounts.length === 1) {
-      select.disabled = true;
-      field.classList.add('account-single');
-    }
     select.addEventListener('change', () => {
       const next = data.accounts[select.selectedIndex];
       if (next) {
@@ -122,7 +114,7 @@
   function timings(current, other) {
     const block = el('div', 'account-times');
     const a = current.tuning || {}, b = other.tuning || {};
-    const combo = key => comboNames.get(key) || key || null;
+    const combo = key => window.CATALOG.fields['玛薇卡']?.combo?.choices?.[key] || key || null;
     const active = t => t.operations?.['玛薇卡']?.values?.combo || t.tuning?.combo || (t.id==='wolf'?'double':null);
     if (active(current) || active(other)) block.append(comparison('手法', combo(active(current)), combo(active(other))));
     for (const [key, label] of [['wait_q', '开大等待'], ['wait_z', '首重等待']]) {

@@ -36,40 +36,39 @@
   position: relative;
   grid-template-columns: minmax(0, 1fr);
   min-width: 0;
+  width: clamp(190px, 16vw, 232px);
   max-width: 40vw;
 }
-.account-field:not(.account-single)::after {
+.account-field::after {
   content: "";
   position: absolute;
   top: calc(50% - 5px);
   right: 15px;
   width: 6px;
   height: 6px;
-  border-right: 1.5px solid var(--gold);
-  border-bottom: 1.5px solid var(--gold);
+  border-right: 2px solid #956b30;
+  border-bottom: 2px solid #956b30;
   transform: rotate(45deg);
   pointer-events: none;
 }
 .account-select {
   appearance: none;
+  cursor: pointer;
+  color: var(--ink);
   border: 1px solid #e3d5bb;
   border-radius: 9px;
   background: #fffaf1;
   padding: 7px 39px 7px 13px;
-  min-width: min(145px, 100%);
-  max-width: 100%;
+  min-width: 0;
+  width: 100%;
   text-overflow: ellipsis;
   font-size: 14px;
   font-weight: 600;
 }
-.account-select:hover:not(:disabled) { border-color: #bd8d46; }
-.account-select:disabled {
-  cursor: default;
-  color: var(--ink);
-  opacity: 1;
-  border-color: transparent;
-  background: none;
-  padding-inline: 0;
+.account-select:hover { border-color: #bd8d46; }
+.account-select:focus-visible {
+  outline: 2px solid #956b30;
+  outline-offset: 2px;
 }
 .account-counts {
   font-size: 13px;

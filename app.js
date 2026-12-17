@@ -94,12 +94,30 @@ function start(){
   window.AccountUI?.references(db,current,t,selectAccount);
  }
  function moves(s){
-   const names={L:'普攻',R:'冲刺',forward:'前进',jump:'跳跃'};
+   const count=s.inputs.filter(([,k])=>k==='R').length;
+   const names={L:'普攻',R:count>1?'冲刺 × '+count:'冲刺',forward:'前进',jump:'跳跃'};
    return [...new Set(s.inputs.map(([,k,d])=>k==='L'&&d>=300?'重击':names[k]||k))].join(' · ')||'切入';
+ }
+ const activeCombo=()=>team.operations?.['玛薇卡']?.values?.combo||team.tuning?.combo;
+ function sourcePlan(plan){
+   if(baseView||team.id!=='melt'||!plan?.default)return plan;
+   const active=activeCombo();
+   const source=active==='brake'?'melt6':active;
+   return db.templates.melt.rotations.find(p=>p.id===source)||plan;
+ }
+ function dashTiming(p){
+   const burst=p.segments.find(s=>team.slots[s.slot-1]?.name==='玛薇卡'&&s.inputs.some(([,key])=>key==='Q'));
+   if(!burst)return '';
+   const times=burst.inputs.filter(([,key])=>key==='R').map(([ms])=>ms);
+   if(!times.length)return '';
+   const offsets=times.map(ms=>((ms-times[0])/1000).toFixed(2)).join(' / ');
+   return `<div class="team-rule"><b>火神爆发段 · ${times.length} 次冲刺</b><span>从首次冲刺算起　${offsets} 秒</span></div>`;
  }
  function plans(){
    const list=db.templates?.[team.id]?.rotations||[];
-   return baseView?list:list.filter(p=>p.default||team.rotation_phases?.[p.id]);
+   if(baseView)return list;
+   const fixed=db.account_rotations?.[team.id]||[];
+   return list.concat(fixed).filter(p=>p.default||team.rotation_phases?.[p.id]);
  }
  function selectedPhases(){
    const base=db.templates?.[team.id];
@@ -109,7 +127,7 @@ function start(){
  }
  function switchPlan(view,index){
    lastPhase.set(selectedPhases(),phase);
-   const previous=plans()[rotation]?.id;
+   const previous=sourcePlan(plans()[rotation])?.id;
    baseView=view;
    rotation=index??Math.max(0,plans().findIndex(p=>p.id===previous));
    phase=lastPhase.get(selectedPhases())??0;
@@ -118,7 +136,7 @@ function start(){
  }
  function planChoices(list){
    if(list.length<2)return '';
-   const active=team.operations?.['玛薇卡']?.values?.combo||team.tuning?.combo;
+   const active=activeCombo();
    const choices=list.map((plan,i)=>{
      const name=!baseView&&plan.default?db.fields['玛薇卡']?.combo.choices[active]||plan.name:plan.name;
      return `<button data-rotation="${i}" aria-pressed="${i===rotation}"><b>${esc(name)}</b><small>${esc(plan.seconds)} 秒${baseView&&plan.default?' · 默认':''}</small></button>`;
@@ -129,11 +147,16 @@ function start(){
    if(!base)return '';
    const stage=(plan?.stages||base.stages)[phase]||p;
    const fixed=!!plan?.stages;
+   const landing=!baseView&&team.id==='melt'&&plan?.seconds===60&&activeCombo()==='brake';
    const combo=v=>db.fields['玛薇卡']?.combo.choices[v]||v;
    const changes=[];
-   const defaults=base.defaults;
+   const defaults=landing?sourcePlan(plan)?.tuning||base.defaults:base.defaults;
    if(!baseView&&!fixed){
      for(const [k,label] of [['combo','基础连招'],['wait_q','开大等待'],['wait_z','首重等待']]){
+       if(landing&&k==='combo'){
+         changes.push('单码头由四劈改为三劈，落地切班尼特');
+         continue;
+       }
        const value=team.tuning?.[k], format=x=>k==='combo'?combo(x):x+' ms';
        if(value!=null && value!==defaults[k])changes.push(label+' '+format(defaults[k])+' → '+format(value));
      }
@@ -144,7 +167,7 @@ function start(){
    if(!baseView){
      for(const [name,rule] of Object.entries(team.operations||{})){
        for(const [k,v] of Object.entries(rule.values)){
-         if(fixed&&k==='combo')continue;
+         if((fixed||landing)&&k==='combo')continue;
          const field=db.fields[name][k];
          changes.push(name+' · '+field.label+' '+(field.choices?.[v]||v+' ms'));
        }
@@ -155,8 +178,10 @@ function start(){
      team.id==='wolf'?'实战根据盾条选择阶段，火神默认使用双码头。':'';
    const summary=baseView?'共用逻辑':'本号排轴'+(changes.length?' · '+changes.length+' 项调整':' · 沿用默认操作');
    return `<div class="team-logic">
+    ${landing?'<div class="team-rule"><b>源自 60 秒单码头</b><span>火神首重后打三组单码头，第三劈落地就切班尼特，省去第四劈。</span></div>':''}
     <div class="team-rule"><b>${esc(p.when||stage.when)}</b><span>${esc(p.action||stage.action)}</span></div>
     ${plan&&(baseView||fixed)?`<div>${esc(plan.description)}</div>`:''}
+    ${dashTiming(p)}
     <details><summary>${esc(summary)} · 模板 v${esc(base.version)}</summary>
       <p>${esc(base.objective)}${esc(basic)}</p>
       <ol>${base.checks.map(text=>`<li>${esc(text)}</li>`).join('')}</ol>
