@@ -1,0 +1,163 @@
+/* Account context spans the same grid as the header and the team view. */
+.account-strip {
+  background: #fff;
+  border-bottom: 1px solid var(--line);
+}
+.account-inner, .account-label, .account-heading {
+  display: flex;
+  align-items: center;
+}
+.account-inner {
+  gap: 20px;
+  min-height: 56px;
+  padding-block: 9px;
+  justify-content: space-between;
+}
+.account-label {
+  gap: 15px;
+  min-width: 0;
+}
+.account-caption {
+  font-size: 13px;
+  color: var(--dim);
+  white-space: nowrap;
+}
+.account-caption::before {
+  content: "";
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  transform: rotate(45deg);
+  margin: 0 11px 2px 3px;
+  background: #bd914e;
+}
+.account-field {
+  display: grid;
+  position: relative;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  max-width: 40vw;
+}
+.account-field:not(.account-single)::after {
+  content: "";
+  position: absolute;
+  top: calc(50% - 5px);
+  right: 15px;
+  width: 6px;
+  height: 6px;
+  border-right: 1.5px solid var(--gold);
+  border-bottom: 1.5px solid var(--gold);
+  transform: rotate(45deg);
+  pointer-events: none;
+}
+.account-select {
+  appearance: none;
+  border: 1px solid #e3d5bb;
+  border-radius: 9px;
+  background: #fffaf1;
+  padding: 7px 39px 7px 13px;
+  min-width: min(145px, 100%);
+  max-width: 100%;
+  text-overflow: ellipsis;
+  font-size: 14px;
+  font-weight: 600;
+}
+.account-select:hover:not(:disabled) { border-color: #bd8d46; }
+.account-select:disabled {
+  cursor: default;
+  color: var(--ink);
+  opacity: 1;
+  border-color: transparent;
+  background: none;
+  padding-inline: 0;
+}
+.account-counts {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.side .account-references {
+  min-width: 0;
+  padding: 17px;
+  overflow-wrap: anywhere;
+}
+.account-heading {
+  justify-content: space-between;
+  gap: 6px;
+}
+.account-guide, .account-missing {
+  display: block;
+  margin-top: 6px;
+}
+.account-reference {
+  border-top: 1px solid var(--line);
+  margin-top: 14px;
+  padding-top: 14px;
+}
+.account-reference h4 {
+  margin: 0;
+  font-size: 14px;
+}
+.account-times {
+  margin-block: 9px;
+  display: grid;
+  gap: 5px;
+}
+.account-diff {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 8px;
+  font-size: 12px;
+  line-height: 1.65;
+  font-variant-numeric: tabular-nums;
+  color: var(--dim);
+}
+.account-diff > span:last-child { text-align: right; }
+.account-diff b { color: var(--ink); font-weight: 500; }
+.account-changed b { color: var(--gold); font-weight: 650; }
+.account-arrow { color: #8c98a9; }
+.account-gear {
+  font-size: 12px;
+  border-radius: 8px;
+  background: #f5f7fa;
+}
+.account-gear summary {
+  cursor: pointer;
+  color: #40536d;
+  padding: 9px;
+}
+.account-gear summary::marker { color: #a6722e; }
+.account-gear summary:focus-visible { outline: 3px solid #4a91d2; border-radius: 8px; }
+.account-gear-group {
+  padding: 9px 0;
+  margin: 0 10px;
+  border-top: 1px solid var(--line);
+}
+.account-gear-group > b { display: block; margin-bottom: 5px; }
+.account-view {
+  color: #84531a;
+  font-weight: 600;
+  font-size: 13px;
+  margin-top: 10px;
+  padding: 9px 12px;
+  background: #fffaf1;
+  border-radius: 8px;
+  width: 100%;
+  text-align: left;
+}
+.account-view::after { content: "→"; float: right; }
+.account-view:hover { background: #f8edd7; }
+@media (max-width: 930px) {
+  .account-inner { min-height: 50px; }
+  .account-reference { display: grid; gap: 8px; grid-template-columns: minmax(0, 1fr) auto; }
+  .account-times, .account-gear, .account-reference > small { grid-column: 1/-1; margin: 0; }
+  .account-reference h4 { align-self: center; }
+  .account-view { grid-area: 1/2; width: auto; margin-top: 0; padding: 8px 10px; }
+  .account-view::after { margin-left: 12px; }
+}
+@media (max-width: 540px) {
+  .account-counts { display: none; }
+  .account-label { width: 100%; justify-content: space-between; }
+  .account-field { max-width: 65vw; }
+  .account-select { min-height: 38px; font-size: 16px; }
+}

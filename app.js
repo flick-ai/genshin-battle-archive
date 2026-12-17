@@ -9,26 +9,41 @@ const icons={
  search:'M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0M15 15l6 6',
  arrow:'m9 5 7 7-7 7',export:'M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5',
  chart:'M4 20V5m0 15h17M8 8h8m-4 4h8M7 16h6',
- fire:'M13 2C15 8 6 8 9 14c-3-1-3-3-3-3-5 10 7 13 11 9 4-3 4-9 0-13 0 3-1 4-2 4 1-4 0-7-2-9zM12 21q-4-3 1-8 0 3 2 4t-1 4',
- ice:'M12 2v20m-3-17 3 3 3-3m-6 14 3-3 3 3M3 7l18 10M3 17 21 7M4 11l4-1-1-4m10 12-1-4 4-1M7 18l1-4-4-1m16-2-4-1 1-4',
- geo:'M12 2 22 12 12 22 2 12zM12 7l5 5-5 5-5-5zM12 2v5m5 5h5M12 17v5M2 12h5',
- wind:'M3 7h10a3 3 0 1 0-3-3M2 12h17a3 3 0 1 0-2-5M4 17h10a3 3 0 1 1-3 3'
 };
 function icon(id,w=18){return `<svg aria-hidden="true" width="${w}" height="${w}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="${icons[id]}"/></svg>`}
-const element={'风':'wind','冰':'ice','岩':'geo','火':'fire'};
-const sigil=m=>`<span title="${esc(m.element)}元素" class="sigil ${element[m.element]}">${icon(element[m.element])}</span>`;
+const element={'风':'wind','冰':'ice','岩':'geo','火':'fire','雷':'electro','水':'hydro','草':'dendro'};
+const sigil=m=>element[m.element]
+ ? `<span role="img" aria-label="${esc(m.element)}元素" title="${esc(m.element)}元素" class="sigil ${element[m.element]}"></span>`
+ : '<span class="sigil" aria-label="元素未记录">?</span>';
 const facts=items=>`<div class="facts">${items.map(([k,v])=>`<div><small>${esc(k)}</small><b>${esc(v??'未记录')}</b></div>`).join('')}</div>`;
 const badge=(label,tone='')=>`<span class="badge ${tone}">${esc(label)}</span>`;
 const tags=(list,active,act)=>`<div class="tabset">${list.map((k,i)=>`<button data-${act}="${i}" class="${i===active?'on':''}" aria-pressed="${i===active}">${esc(k)}</button>`).join('')}</div>`;
 const search=(id,ph)=>`<label class="search">${icon('search',16)}<input type="search" aria-label="${ph}" id="${id}" placeholder="${ph}"></label>`;
 const db=window.CATALOG;
-if(db?.teams?.length) start();
+if(db?.accounts?.length) start();
+else if(db?.public) $('main').textContent='暂时没有公开的队伍。';
 function start(){
- const teams=db.teams,runs=db.runs,scores=runs.filter(r=>r.score);
- const characters=[...new Map(teams.flatMap(t=>t.slots.map(m=>[m.name,m]))).values()];
+ let current,teams,runs,scores,characters,team;
  const pages=['队伍库','角色库','训练记录'];
- let page=0, team=teams[0], phase=0, segment=0, duration=0, mode=0, filters=['全部','60 秒','120 秒'];
+ const main=$('main'),modal=$('modal');
+ let page=0, phase=0, segment=0, duration=0, mode=0, filters=['全部','60 秒','120 秒'];
  const pickTeam=t=>{team=t;phase=0;segment=0;page=0;render()};
+ function selectAccount(account,id){
+   current=account;
+   teams=account.teams;
+   runs=account.runs;
+   scores=runs.filter(r=>r.score);
+   const index=new Map(teams.flatMap(t=>t.slots.map(m=>[m.name,m])));
+   for(const m of Object.values(account.characters||{}))if(!index.has(m.name)){
+     index.set(m.name,{...m,role:'未编队',weapon:m.weapon?.name,artifacts:m.artifact_set});
+   }
+   characters=[...index.values()];
+   team=teams.find(t=>t.id===id)||teams[0];
+   phase=segment=duration=mode=0;
+   if(id)page=0;
+   modal.close();modal.replaceChildren();window.AccountUI?.sync(current);render();
+   window.scrollTo(0,0);
+ }
  const getScores=t=>scores.filter(r=>r.team===t.id);
  const label=t=>getScores(t).length?badge('已实测'):badge('待实测','pending');
  const date=r=>'#'+String(runs.indexOf(r)+1).padStart(2,'0');
@@ -67,6 +82,7 @@ function start(){
    $('choices').innerHTML=matches.map(x=>`<button data-team="${teams.indexOf(x)}" class="choice ${x===t?'picked':''}" aria-pressed="${x===t}"><span class="row"><b>${esc(x.name)}</b>${label(x)}</span><small>${esc(x.scene)}　·　${x.phases.length?x.phases.length+' 个排轴阶段':'待制作'}</small><span class="names">${x.slots.map(sigil).join('')}${icon('arrow',16)}</span></button>`).join('')||'<div class="empty">没有匹配的队伍</div>';
   };
   $('find').oninput=choices;choices();timeline();records();
+  window.AccountUI?.references(db,current,t,selectAccount);
  }
  function moves(s){
    const names={L:'普攻',R:'冲刺',forward:'前进',jump:'跳跃'};
@@ -113,10 +129,12 @@ function start(){
    modal.showModal();
  }
  function profile(m){
+  const panel=current.stats?.[m.name], percent=n=>n==null?null:n+'%';
+  const values=panel?'<h3>已公开面板</h3>'+facts([['生命值',panel.hp],['攻击力',panel.atk],['防御力',panel.def],['暴击率',percent(panel.crit_rate)],['暴击伤害',percent(panel.crit_dmg)],['充能效率',percent(panel.energy_recharge)],['元素精通',panel.em]]):'';
   show(m.name,sigil(m)+facts([['配置',m.investment],['武器',m.weapon],['圣遗物',m.artifacts]])+`<p class="copy">${esc(m.element)}元素　·　${esc(m.role)}</p><h3>所在队伍</h3><div class="links">${teams.map((t,i)=>{
     const pos=t.slots.findIndex(x=>x.name===m.name);
     return pos<0?'':`<button data-team="${i}">${esc(t.name)}　·　${pos+1} 号位 →</button>`
-  }).join('')}</div>`);
+  }).join('')}</div>`+values+(window.CharacterUI?.details(m.name,current.characters?.[m.name])||''));
  }
  function evidence(r){
    const b=r.score,t=teams.find(a=>a.id===r.team);
@@ -147,5 +165,6 @@ function start(){
    const tr=btn.closest('[data-run]');if(tr)evidence(runs[tr.dataset.run]);
  });
  modal.addEventListener('click',e=>{if(e.target===modal&&e.clientX<modal.getBoundingClientRect().left)modal.close()});
- render();
+ window.AccountUI?.mount(db,selectAccount);
+ selectAccount(db.accounts[0]);
 }
