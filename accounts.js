@@ -16,9 +16,17 @@
     return node;
   }
 
+  function displayName(account) {
+    if (account.id === 'main' && !window.CATALOG?.public) {
+      const label = document.querySelector('meta[name="main-account-label"]')?.content;
+      if (label) return label;
+    }
+    return String(account.name || '').trim();
+  }
+
   function alias(data, account) {
     // Do not fall back to internal IDs or use them as DOM values.
-    const name = String(account.name || '').trim();
+    const name = displayName(account);
     return name || ('账号 ' + (data.accounts.indexOf(account) + 1));
   }
 
@@ -126,6 +134,14 @@
         block.append(comparison(label, a[key], b[key], ' ms'));
       }
     }
+    if (current.id === other.id) {
+      for (const [i, stage] of current.phases.entries()) {
+        const compared = other.phases[i];
+        if (compared && stage.name !== compared.name) {
+          block.append(comparison('阶段调整', stage.name, compared.name));
+        }
+      }
+    }
     for (const member of current.slots){
       const name=member.name;
       const from=current.operations?.[name]?.values||{}, to=other.operations?.[name]?.values||{};
@@ -183,5 +199,5 @@
     side.append(list);
   }
 
-  window.AccountUI = {mount, references, sync};
+  window.AccountUI = {mount, references, sync, displayName};
 })();

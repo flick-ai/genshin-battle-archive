@@ -40,7 +40,7 @@ window.RoleUI = (() => {
     }).join('');
     if(fire){
       const hint=team.id==='melt'?
-        '连招选择用于 60 秒调优。第三轮单码头、混合码头或落地切人会补能并以落地切人收尾。指定连招和长轴保留原手法。':
+        '连招选择用于 60 秒排轴的全部三轮。末轮补能由本号队伍设置单独控制。指定连招和长轴保留原手法。':
         '连招选择用于冰狼队的火神输出阶段。';
       output+=`<p class="role-help">${hint} 首重时间偏移在原时间上增减。</p>`;
     }
@@ -59,7 +59,7 @@ window.RoleUI = (() => {
     let preview=teamId?role.teams[teamId]:role.current;
     const tabs=[['gear','配装面板'],['book','通用知识'],['operation','队伍操作']];
     show(name,`<div class="role-dialog">
-      <div class="role-context"><span>${sigil(account.characters[name])}${esc(account.name)}</span>
+      <div class="role-context"><span>${sigil(account.characters[name])}${esc(window.AccountUI.displayName(account))}</span>
         ${team?select('队伍','role-team',teams.map(t=>[t.id,t.name]),team.id):'未编队'}</div>
       <div class="role-tabs">${tabs.map(([id,label])=>`<button data-role-tab="${id}">${label}</button>`).join('')}</div>
       <div role="status" class="role-status" hidden></div>

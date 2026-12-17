@@ -26,9 +26,9 @@ function start(){
  let current,teams,runs,scores,characters,team;
  const pages=['队伍库','角色库','训练记录'];
  const main=$('main'),modal=$('modal');
- let baseView=0;
+ let baseView=0, rotation=0;
  let page=0, phase=0, segment=0, duration=0, mode=0, filters=['全部','60 秒','120 秒'];
- const pickTeam=t=>{team=t;phase=0;segment=0;page=0;baseView=0;render()};
+ const pickTeam=t=>{team=t;phase=segment=page=baseView=rotation=0;render()};
  function selectAccount(account,id){
    current=account;
    teams=account.teams;
@@ -44,7 +44,7 @@ function start(){
    }
    characters=[...index.values()];
    team=teams.find(t=>t.id===id)||teams[0];
-   phase=segment=duration=mode=baseView=0;
+   phase=segment=duration=mode=baseView=rotation=0;
    if(id)page=0;
    modal.close();modal.replaceChildren();window.AccountUI?.sync(current);render();
    window.scrollTo(0,0);
@@ -99,30 +99,42 @@ function start(){
    return [...new Set(s.inputs.map(([,k,d])=>k==='L'&&d>=300?'重击':names[k]||k))].join(' · ')||'切入';
  }
  function selectedPhases(){
-   return baseView ? db.templates?.[team.id]?.phases || team.phases : team.phases;
+   const base=db.templates?.[team.id];
+   if(!baseView||!base)return team.phases;
+   return base.rotations?.[rotation]?.phases || base.phases;
  }
  function teamLogic(base){
    if(!base)return '';
    const stage=base.stages[phase];
-   const combo=v=>db.fields['玛薇卡'].combo.choices[v]||v;
+   const plan=baseView?base.rotations?.[rotation]:null;
+   const combo=v=>db.fields['玛薇卡']?.combo.choices[v]||v;
    const changes=[];
    const defaults=base.defaults;
-   for(const [k,label] of [['combo','起手连招'],['wait_q','开大等待'],['wait_z','首重等待']]){
-     const value=team.tuning?.[k], format=x=>k==='combo'?combo(x):x+' ms';
-     if(value!=null && value!==defaults[k])changes.push(label+' '+format(defaults[k])+' → '+format(value));
-   }
-   for(const [name,rule] of Object.entries(team.operations||{})){
-     for(const [k,v] of Object.entries(rule.values)){
-       const field=db.fields[name][k];
-       changes.push(name+' · '+field.label+' '+(field.choices?.[v]||v+' ms'));
+   if(!baseView){
+     for(const [k,label] of [['combo','基础连招'],['wait_q','开大等待'],['wait_z','首重等待']]){
+       const value=team.tuning?.[k], format=x=>k==='combo'?combo(x):x+' ms';
+       if(value!=null && value!==defaults[k])changes.push(label+' '+format(defaults[k])+' → '+format(value));
+     }
+     for(const [name,rule] of Object.entries(team.operations||{})){
+       for(const [k,v] of Object.entries(rule.values)){
+         const field=db.fields[name][k];
+         changes.push(name+' · '+field.label+' '+(field.choices?.[v]||v+' ms'));
+       }
+     }
+     for(const [i,p] of team.phases.entries()){
+       if(p.name!==base.stages[i].name)changes.push(p.name);
      }
    }
-   const basic=defaults.combo?
-     '60 秒默认采用'+combo(defaults.combo)+'，开大等待 '+defaults.wait_q+' ms，首重等待 '+defaults.wait_z+' ms。':
-     '实战根据盾条选择阶段，火神默认使用双码头。';
+   const tuning=baseView?(plan?.tuning||defaults):team.tuning;
+   const active=baseView?tuning.combo:team.operations?.['玛薇卡']?.values?.combo||tuning?.combo;
+   const short=tuning?.combo && stage.id!=='long';
+   const basic=short?'开大额外等待 '+tuning.wait_q+' ms，首重额外等待 '+tuning.wait_z+' ms。':
+     team.id==='wolf'?'实战根据盾条选择阶段，火神默认使用双码头。':'';
+   const summary=baseView?'共用逻辑':'本号排轴'+(changes.length?' · '+changes.length+' 项调整':' · 沿用默认操作');
    return `<div class="team-logic">
-    <div class="team-rule"><b>${esc(stage.when)}</b><span>${esc(stage.action)}</span></div>
-    <details><summary>共用逻辑 v${esc(base.version)} · ${changes.length?'本号 '+changes.length+' 项调整':'本号沿用默认操作'}</summary>
+    <div class="team-rule"><b>${esc(stage.when)}${short?' · '+esc(combo(active)):''}</b><span>${esc(selectedPhases()[phase].action||stage.action)}</span></div>
+    ${short&&plan?`<div>${esc(plan.description)}</div>`:''}
+    <details><summary>${esc(summary)} · 模板 v${esc(base.version)}</summary>
       <p>${esc(base.objective)}${esc(basic)}</p>
       <ol>${base.checks.map(text=>`<li>${esc(text)}</li>`).join('')}</ol>
       <p>${esc(base.review)}</p>
@@ -135,7 +147,9 @@ function start(){
   if(!p){el.innerHTML='<div class="empty">还未注册排轴</div>';return}
   const s=p.segments[segment], m=team.slots[s.slot-1];
   const expanded=el.querySelector('.team-logic details')?.open;
+  const choices=baseView && base?.rotations?.length>1 && base.stages[phase].id!=='long';
   el.innerHTML=`<div class="title"><h2>${icon('chart',20)}队伍排轴</h2>${base?tags(['本号排轴','共用模板'],baseView,'baseview'):''}</div>
+   ${choices?`<div class="rotation-choice"><b>60 秒方案</b>${tags(base.rotations.map(x=>x.name+(x.default?' · 默认':'')),rotation,'rotation')}<small>仅预览，不更改本号设置</small></div>`:''}
    ${tags(phases.map(x=>x.name),phase,'phase')}
    ${teamLogic(base)}
    <div class="chart"><div class="axis"><span>计划时间 / 秒</span><div class="ticks">${Array.from({length:6},(_,i)=>`<span>${(i*p.ms/5000).toFixed(i?1:0)}</span>`).join('')}</div></div>
@@ -152,12 +166,36 @@ function start(){
   const rows=getScores(team).filter(r=>!duration||r.seconds===[0,60,120][duration]).sort((a,b)=>b.score.normalized-a.score.normalized);
   $('scores').innerHTML=`<div class="title"><h2>${icon('log',20)}已核对战报</h2>${tags(['全部','60 秒','120 秒'],duration,'duration')}</div>`+table(rows,true);
  }
+ const roundMetrics={
+   melt:{field:'melts',label:'融化次数',note:'融化次数仅统计首刀起 7 秒内由火神触发的反应。'}
+ };
+ function roundValues(values){
+   if(!Array.isArray(values))return [];
+   const numbers=values.map(n=>Number.isInteger(n)&&n>=0?n:null);
+   return numbers.some(n=>n!==null)?numbers:[];
+ }
+ function roundMetric(r){
+   const metric=roundMetrics[r.team];
+   if(!metric?.field)return null;
+   const values=roundValues(r.score?.[metric.field]);
+   return values.length?{...metric,values}:null;
+ }
  function table(rows,stats){
   if(!rows.length)return '<div class="empty">当前没有符合条件的记录<br>待实测的队伍不会生成模拟成绩</div>';
-  return `<div class="table"><table><thead><tr><th>编号</th><th>${stats?'排轴':'训练方案'}</th><th>时长</th>${stats?'<th class="num">折算 DPS</th><th class="num">战报 DPS</th><th>逐轮融化</th>':'<th>状态</th><th>OBS 复盘</th><th>折算 DPS</th>'}<th>详情</th></tr></thead><tbody>${rows.map(r=>{
-   const b=r.score;
-   return `<tr data-run="${runs.indexOf(r)}"><td>${esc(date(r))}</td><td>${esc(b?.label||r.combo||'早期练习')}</td><td>${r.seconds?esc(r.seconds)+' s':'—'}</td>${stats?`<td class="num"><strong>${fmt(b.normalized)}</strong></td><td class="num">${fmt(b.dps)}</td><td>${esc(b.melts?.join(' / ')||'—')}</td>`:`<td>${badge(r.state,b?'':'neutral')}</td><td>${r.rounds.length?r.rounds.length+' 轮':'—'}</td><td>${fmt(b?.normalized)}</td>`}<td><button class="textbtn">查看 ↗</button></td></tr>`
-  }).join('')}</tbody></table></div>`+(stats?'<p class="muted" style="margin-top:12px">折算 DPS 按总伤除以目标时长计算。融化仅统计首刀起 7 秒内由火神触发的反应。</p>':'');
+  const mixed=rows.some(r=>r.team!==rows[0].team);
+  const metrics=rows.map(roundMetric), first=metrics.find(Boolean);
+  const heading=first?(mixed?'逐轮表现':'逐轮'+first.label):'';
+  const notes=new Set(stats?['折算 DPS 按总伤除以目标时长计算。']:[]);
+  for(const metric of metrics)if(metric?.note)notes.add(metric.note);
+  return `<div class="table"><table><thead><tr><th>编号</th><th>${stats?'排轴':'训练方案'}</th><th>时长</th>
+   ${stats?'<th class="num">折算 DPS</th><th class="num">战报 DPS</th>':'<th>状态</th><th>OBS 复盘</th><th>折算 DPS</th>'}
+   ${heading?`<th class="round-metric">${esc(heading)}</th>`:''}<th>详情</th></tr></thead><tbody>${rows.map((r,i)=>{
+   const b=r.score, metric=metrics[i];
+   const value=metric?(mixed?metric.label+'　':'')+metric.values.map(fmt).join(' / '):'—';
+   return `<tr data-run="${runs.indexOf(r)}"><td>${esc(date(r))}</td><td>${esc(b?.label||r.combo||'早期练习')}</td><td>${r.seconds?esc(r.seconds)+' s':'—'}</td>
+    ${stats?`<td class="num"><strong>${fmt(b.normalized)}</strong></td><td class="num">${fmt(b.dps)}</td>`:`<td>${badge(r.state,b?'':'neutral')}</td><td>${r.rounds.length?r.rounds.length+' 轮':'—'}</td><td>${fmt(b?.normalized)}</td>`}
+    ${heading?`<td class="round-metric">${esc(value)}</td>`:''}<td><button class="textbtn">查看 ↗</button></td></tr>`
+  }).join('')}</tbody></table></div>`+(notes.size?`<p class="muted" style="margin-top:12px">${esc([...notes].join(''))}</p>`:'');
  }
 
  function charactersView(){
@@ -171,10 +209,20 @@ function start(){
   const draw=()=>$('tiles').innerHTML=characters.map((m,i)=>(m.name+(m.element||'')).includes($('character').value.trim())?`<button class="box tile" data-character="${i}">${sigil(m)}<h2>${esc(m.name)}</h2><div>${esc(m.role)}　·　${esc(m.investment||'命座未记录')}</div><small>${esc(m.weapon||'武器未记录')}　/　${esc(m.artifacts||'圣遗物未记录')}</small>${summary(m.name)}<p class="expand">${Object.keys(current.loadouts?.[m.name]?.items||{}).length} 套配装　·　通用技巧与操作 →</p></button>`:'').join('')||'<p>没有匹配的角色</p>';
   $('character').oninput=draw;draw();
  }
+ function teamFilter(){
+  return `<select class="control" aria-label="筛选队伍" id="group"><option value="">全部队伍</option>${teams.map((t,i)=>`<option value="${i}">${esc(t.name)}</option>`).join('')}</select>`;
+ }
+ function matchesTeam(r){
+  return !$('group').value||teams[$('group').value].id===r.team;
+ }
  function historyView(){
-  main.innerHTML='<h1 class="page-title">训练记录</h1><p class="muted">仅收录核对过的木桩战报。按折算 DPS 从高到低排列。</p><div class="topline"><div id="filter"></div></div><section id="scores" class="box"></section>';
-  $('filter').innerHTML=tags(filters,mode,'mode');
-  $('scores').innerHTML=table(scores.filter(r=>!mode||r.seconds===[0,60,120][mode]).sort((a,b)=>b.score.normalized-a.score.normalized),true);
+  main.innerHTML='<h1 class="page-title">训练记录</h1><p class="muted">仅收录已核对的战报。按折算 DPS 从高到低排列。</p><div class="topline">'+teamFilter()+'<div id="filter"></div></div><section id="scores" class="box"></section>';
+  const draw=()=>{
+   const list=scores.filter(r=>matchesTeam(r)&&(!mode||r.seconds===[0,60,120][mode]));
+   $('filter').innerHTML=tags(filters,mode,'mode');
+   $('scores').innerHTML=table(list.sort((a,b)=>b.score.normalized-a.score.normalized),true);
+  };
+  $('group').onchange=draw;draw();
  }
  function show(name,html){
    modal.innerHTML=`<div class="title"><h2>${esc(name)}</h2><button class="close" aria-label="关闭" data-close>×</button></div>${html}`;
@@ -194,14 +242,25 @@ function start(){
      profile(m,teamId,active,feedback);
    }});
  }
+ function scoreDetails(r){
+   const b=r.score, metric=roundMetric(r);
+   const items=[['折算 DPS',fmt(b.normalized)],['战报 DPS',fmt(b.dps)]];
+   if(Number.isInteger(b.hits)&&b.hits>=0)items.push([r.team==='melt'?'火神命中':'命中次数',fmt(b.hits)]);
+   const first=roundValues(b.first_hits), columns=[];
+   if(first.length)columns.push({label:'首刀伤害',values:first});
+   if(metric)columns.push(metric);
+   const length=Math.max(first.length,metric?.values.length||0);
+   const rounds=length?`<h3>逐轮表现</h3><div class="table"><table><thead><tr><th>轮次</th>
+     ${columns.map(c=>`<th>${esc(c.label)}</th>`).join('')}</tr></thead><tbody>
+     ${Array.from({length},(_,i)=>`<tr><td>第 ${i+1} 轮</td>${columns.map(c=>`<td>${fmt(c.values[i])}</td>`).join('')}</tr>`).join('')}
+     </tbody></table></div>`:'';
+   return facts(items)+`<p>实际计时 ${esc(b.elapsed)} 秒　·　总伤 ${esc(fmt(b.damage))}</p>${rounds}
+     <p class="copy">折算 DPS 按目标时长计算。战报 DPS 采用实际计时。${esc(metric?.note)}</p>`;
+ }
  function evidence(r){
    const b=r.score,t=teams.find(a=>a.id===r.team);
-   const cells=(b.melts||[]).map((n,i)=>'<tr><td>第 '+(i+1)+' 轮</td><td>'+fmt(b.first_hits?.[i])+'</td><td>'+fmt(n)+'</td></tr>').join('');
    show(b.label,'<p class="copy">'+esc(t.name)+'　·　'+esc(t.scene)+'　·　'+b.seconds+' 秒</p>'+
-     facts([['折算 DPS',fmt(b.normalized)],['战报 DPS',fmt(b.dps)],['火神命中',b.hits]])+
-     '<p>实际计时 '+b.elapsed+' 秒　·　总伤 '+fmt(b.damage)+'</p>'+
-     (cells?'<h3>逐轮表现</h3><table><thead><tr><th>轮次</th><th>首刀伤害</th><th>大招期间融化</th></tr></thead><tbody>'+cells+'</tbody></table>':'')+
-     '<p class="copy">折算 DPS 按目标时长计算。战报 DPS 采用实际计时。融化统计仅含首刀起 7 秒内由火神本人触发的反应。</p>');
+     scoreDetails(r));
  }
  document.addEventListener('click',e=>{
    const btn=e.target.closest('button,[data-run]');if(!btn)return;
@@ -210,10 +269,11 @@ function start(){
    if('page'in d){page=Number(d.page);render();window.scrollTo(0,0)}
    if('team'in d){modal.close();pickTeam(teams[d.team])}
    if('baseview'in d){baseView=Number(d.baseview);segment=0;timeline()}
+   if('rotation'in d){rotation=Number(d.rotation);segment=0;timeline()}
    if('phase'in d){phase=Number(d.phase);segment=0;timeline()}
    if('segment'in d){segment=Number(d.segment);timeline()}
    if('duration'in d){duration=Number(d.duration);records()}
-   if('mode'in d){mode=Number(d.mode);historyView()}
+   if('mode'in d){mode=Number(d.mode);$('group').onchange()}
    if('member'in d)profile(team.slots[d.member],team.id);
    if('character'in d)profile(characters[d.character]);
    if('info'in d)show(team.name,`<p class="copy">建队说明　${esc(team.description)}</p><h3>当前选用配装</h3>${team.slots.map(m=>`<div class="line"><b>${esc(m.name)}</b><small>${esc(m.weapon||'未记录')} · ${esc(m.artifacts||'未记录')}</small></div>`).join('')}<p class="copy">排轴由当前脚本生成，时间包含按键重试，未计入实战中的额外等待。${team.id==='wolf'?'每阶段独立计时，破盾进度决定下一步。':'两名辅助的 Q 冷却确认后才进入下一段。'}</p><div class="links">${source(team)}</div>`);
